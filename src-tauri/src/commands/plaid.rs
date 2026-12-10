@@ -121,6 +121,8 @@ pub async fn plaid_search(state: State<'_, AppState>, query: String) -> CmdResul
 pub struct LinkStarted {
     link_token: String,
     expiration: String,
+    /// Shown so the user can copy it if the browser doesn't open. The window still can't open URLs.
+    url: String,
 }
 
 /// Opens Plaid Hosted Link in the browser. A new Production connection uses one of the Trial plan's
@@ -151,17 +153,35 @@ pub async fn plaid_link_start(
     if item_id.is_none() {
         state.with(|s| Ok(plaid::add_pending(&s.conn, &start.link_token, &optional)?))?;
     }
-    open_plaid_url(&app, &start.hosted_link_url)?;
-    Ok(LinkStarted { link_token: start.link_token, expiration: start.expiration })
+    let url = plaid_link_url(&start.hosted_link_url)?;
+    *state.link() = Some((start.link_token.clone(), url.to_string()));
+    open_url(&app, url.as_str())?;
+    Ok(LinkStarted { link_token: start.link_token, expiration: start.expiration, url: url.into() })
 }
 
-fn open_plaid_url(app: &tauri::AppHandle, url: &str) -> CmdResult<()> {
+/// Opens the Plaid page from `plaid_link_start` again, for when the browser didn't show it.
+/// Only the stored URL for this token: the window never chooses what to open.
+#[tauri::command]
+pub async fn plaid_link_reopen(app: tauri::AppHandle, state: State<'_, AppState>, link_token: String) -> CmdResult<()> {
+    let url = match state.link().as_ref() {
+        Some((t, u)) if *t == link_token => u.clone(),
+        _ => return Err(CmdError::invalid("That Plaid page is no longer open here. Start again.")),
+    };
+    open_url(&app, &url)
+}
+
+/// Hosted Link URLs must be https on plaid.com: anything else isn't opened or shown.
+fn plaid_link_url(url: &str) -> CmdResult<tauri::Url> {
     let u = tauri::Url::parse(url).map_err(|_| CmdError::invalid("Plaid returned an invalid address."))?;
     let host = u.host_str().unwrap_or_default();
     if u.scheme() != "https" || !(host == "plaid.com" || host.ends_with(".plaid.com")) {
         return Err(CmdError::invalid("Plaid returned an address outside plaid.com; not opening it."));
     }
-    app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| CmdError::new("io", format!("Couldn’t open the browser: {e}")))
+    Ok(u)
+}
+
+fn open_url(app: &tauri::AppHandle, url: &str) -> CmdResult<()> {
+    app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("io", format!("Couldn’t open the browser: {e}")))
 }
 
 #[derive(Serialize)]
@@ -335,12 +355,29 @@ pub async fn open_help(app: tauri::AppHandle, page: String) -> CmdResult<()> {
         "releases" => super::update::RELEASES,
         _ => return Err(CmdError::invalid("Unknown help page.")),
     };
-    app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("io", format!("Couldn’t open the browser: {e}")))
+    open_url(&app, url)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_https_plaid_pages_are_opened() {
+        for ok in ["https://secure.plaid.com/hl/lp123", "https://hosted.plaid.com/link/x?y=1", "https://plaid.com/"] {
+            assert!(plaid_link_url(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://secure.plaid.com/hl/x",
+            "https://evilplaid.com/",
+            "https://plaid.com.evil.com/",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "not a url",
+        ] {
+            assert!(plaid_link_url(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn link_poll_matches_the_frontend_shape() {

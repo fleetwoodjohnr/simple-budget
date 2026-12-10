@@ -120,7 +120,8 @@ export const api = {
   plaidForgetKeys: () => call<void>('plaid_forget_keys'),
   plaidSearch: (query: string) => call<T.FoundInstitution[]>('plaid_search', { query }),
   plaidLinkStart: (optional: string[], itemId: string | null, confirmed: boolean) =>
-    call<{ linkToken: string; expiration: string }>('plaid_link_start', { optional, itemId, confirmed }),
+    call<{ linkToken: string; expiration: string; url: string }>('plaid_link_start', { optional, itemId, confirmed }),
+  plaidLinkReopen: (linkToken: string) => call<void>('plaid_link_reopen', { linkToken }),
   plaidLinkPoll: (linkToken: string, optional: string[], itemId: string | null) => call<T.LinkPoll>('plaid_link_poll', { linkToken, optional, itemId }),
   plaidSync: (itemId: string | null = null) => call<T.SyncOutcome[]>('plaid_sync', { itemId }),
   plaidResume: () => call<T.LinkPoll[]>('plaid_resume'),

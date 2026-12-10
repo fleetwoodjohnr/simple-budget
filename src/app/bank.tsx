@@ -2,7 +2,7 @@
 // Hosted Link (in the browser), the connections list and automatic sync.
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ExternalLink, Landmark, Loader2, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Landmark, Loader2, RefreshCw, Search } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { get, pref, refreshPlaid, reload, set, setPref, syncNow, toast, useApp } from './store'
 import { close } from './Dialogs'
@@ -159,7 +159,7 @@ export function PlaidSetupDialog() {
 
 // ---------- connecting a bank ----------
 
-type Phase = { kind: 'choose' } | { kind: 'waiting'; linkToken: string; expires: number } | { kind: 'done'; message: string; ok: boolean }
+type Phase = { kind: 'choose' } | { kind: 'waiting'; linkToken: string; url: string; expires: number } | { kind: 'done'; message: string; ok: boolean }
 
 export function ConnectBankDialog({ itemId }: { itemId?: string }) {
   const plaid = useApp((s) => s.plaid)
@@ -192,7 +192,7 @@ export function ConnectBankDialog({ itemId }: { itemId?: string }) {
     setError(null)
     try {
       const r = await api.plaidLinkStart(optional, itemId ?? null, agree)
-      setPhase({ kind: 'waiting', linkToken: r.linkToken, expires: new Date(r.expiration).getTime() })
+      setPhase({ kind: 'waiting', linkToken: r.linkToken, url: r.url, expires: new Date(r.expiration).getTime() })
     } catch (e) {
       setError(e)
     } finally {
@@ -241,13 +241,22 @@ export function ConnectBankDialog({ itemId }: { itemId?: string }) {
     // optional/itemId are fixed once waiting starts.
   }, [phase])
 
-  if (phase.kind === 'waiting')
+  if (phase.kind === 'waiting') {
+    const { linkToken, url } = phase
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(url)
+        toast('Link copied. Paste it into your browser’s address bar. It works only for this connection and expires soon.', 'success')
+      } catch {
+        toast('Couldn’t copy. Select the link below and copy it by hand.', 'error')
+      }
+    }
     return (
       <Modal
         open
         onOpenChange={(o) => !o && close()}
         title="Finish in your browser"
-        description="Plaid’s page opened in your browser. Choose your bank and sign in there; this window updates when you’re done."
+        description="Plaid’s page should open in your browser. Choose your bank and sign in there; this window updates when you’re done."
         width={460}
         footer={<Btn onClick={close}>Cancel</Btn>}
       >
@@ -255,6 +264,16 @@ export function ConnectBankDialog({ itemId }: { itemId?: string }) {
           <Loader2 className="size-5 animate-spin text-accent-ink" />
           Waiting for Plaid…
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-text-2">
+          <span>Didn’t open?</span>
+          <Btn size="sm" variant="soft" onClick={() => api.plaidLinkReopen(linkToken).catch((e) => toast(errorMessage(e), 'error'))}>
+            <ExternalLink className="size-3.5" /> Open again
+          </Btn>
+          <Btn size="sm" variant="soft" onClick={copy}>
+            <Copy className="size-3.5" /> Copy link
+          </Btn>
+        </div>
+        <p className="mt-2 select-text break-all font-mono text-[11.5px] text-text-3">{url}</p>
         {!itemId && <p className="mt-3 text-[12.5px] text-text-2">You can close this window. Simple Budget still adds the bank when you finish, if it’s open again within 6 hours.</p>}
         {plaid?.env === 'sandbox' && (
           <p className="mt-3 text-[12.5px] text-text-2">
@@ -263,6 +282,7 @@ export function ConnectBankDialog({ itemId }: { itemId?: string }) {
         )}
       </Modal>
     )
+  }
 
   if (phase.kind === 'done')
     return (

@@ -1,6 +1,7 @@
 //! Its own process, so the connections below race SQLite's first start-up: every one of them must
 //! have `sqlcipher_export`, which backups need. Opening them directly, about 1 run in 40 had a
 //! connection without it (1 in 200 even with SQLITE_EXTRA_INIT_MUTEXED); `db::connect` waits.
+//! Reported upstream: https://github.com/sqlcipher/sqlcipher/issues/642
 
 use std::sync::{Arc, Barrier};
 

@@ -48,7 +48,7 @@ those. Secrets never cross into the window.
 | T13 | Unexpected Plaid charges or using up Trial slots | Billed-per-call endpoints blocked in code; confirmation before each new Production connection; a counter that never decreases, kept outside backups | The counter is local: the same keys used elsewhere aren't counted. |
 | T14 | Wrong numbers leading to bad decisions | Integer cents, transfer and card-payment matching, documented formulas ([docs/CALCULATIONS.md](docs/CALCULATIONS.md)), tests on each rule; projections labelled as estimates | Miscategorized transactions until reviewed. |
 | T15 | The app moving money or acting on accounts | Read-only Plaid products only; no payment, transfer or cancellation features exist | None known. |
-| T16 | A start-up race in the database library | Found during development: SQLCipher could open a connection before registering `sqlcipher_export`. Worked around with a one-time warm-up and `SQLITE_EXTRA_INIT_MUTEXED`, with a regression test | Upstream fix pending. |
+| T16 | A start-up race in the database library | Found during development: SQLCipher could open a connection before registering `sqlcipher_export`. Worked around with a one-time warm-up and `SQLITE_EXTRA_INIT_MUTEXED`, with a regression test | Reported upstream: [sqlcipher/sqlcipher#642](https://github.com/sqlcipher/sqlcipher/issues/642). |
 
 ## Out of scope
 

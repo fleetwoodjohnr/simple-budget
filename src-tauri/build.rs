@@ -92,6 +92,7 @@ const COMMANDS: &[&str] = &[
     "plaid_search",
     "plaid_link_start",
     "plaid_link_poll",
+    "plaid_link_reopen",
     "plaid_sync",
     "plaid_remove_item",
     "open_help",

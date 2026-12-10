@@ -57,6 +57,8 @@ pub struct AppState {
     pub updater: bool,
     /// The last update found; installed only after the user asks.
     pub update: Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The last Plaid page opened (link token, URL), so "Open again" never takes a URL from the window.
+    pub link: Mutex<Option<(String, String)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -79,6 +81,7 @@ impl AppState {
             pending_restore: Mutex::new(None),
             updater,
             update: Mutex::new(None),
+            link: Mutex::new(None),
         }
     }
 
@@ -103,6 +106,10 @@ impl AppState {
 
     pub fn update(&self) -> MutexGuard<'_, Option<tauri_plugin_updater::Update>> {
         lock(&self.update)
+    }
+
+    pub fn link(&self) -> MutexGuard<'_, Option<(String, String)>> {
+        lock(&self.link)
     }
 
     pub fn session(&self) -> MutexGuard<'_, Option<Session>> {

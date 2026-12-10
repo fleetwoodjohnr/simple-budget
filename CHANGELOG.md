@@ -2,6 +2,11 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.1.1 (2026-12-10)
+
+* Connecting a bank: if Plaid's page doesn't open in the browser, the waiting window now has
+  **Open again** and **Copy link**, and no longer says the page opened when the app can't know that.
+
 ## 0.1.0 (2026-12-10)
 
 First release.

@@ -117,6 +117,7 @@ fn main() {
             commands::plaid::plaid_search,
             commands::plaid::plaid_link_start,
             commands::plaid::plaid_link_poll,
+            commands::plaid::plaid_link_reopen,
             commands::plaid::plaid_sync,
             commands::plaid::plaid_remove_item,
             commands::plaid::open_help,

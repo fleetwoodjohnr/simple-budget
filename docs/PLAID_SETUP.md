@@ -41,7 +41,8 @@ In Production, Simple Budget tells you how many of the 10 Trial connections have
 you to confirm before using another. It counts connections made from this computer only. If you use
 the same keys elsewhere, the Plaid dashboard has the real number.
 
-Plaid's page then opens in your web browser. Choose your bank and sign in there; Simple Budget never
+Plaid's page should then open in your web browser. If it doesn't, use **Open again**, or **Copy
+link** and paste the link into your browser's address bar. Choose your bank and sign in there; Simple Budget never
 sees your bank password. When you're done, return to the app: it notices the finished connection
 within a few seconds and runs the first sync. The page expires after a while; just start again.
 
@@ -70,6 +71,7 @@ If a bank needs you to sign in again (for example after a password change), the 
 | Plaid is limiting requests | Wait a few minutes. |
 | The plan's limit on connected banks has been reached | All 10 Trial connections are used. Reconnect an existing bank, import files, or change your Plaid plan. |
 | An OAuth bank won't connect in Production | Complete the OAuth steps for that bank in the Plaid dashboard. |
+| Plaid's page doesn't open in the browser | Use **Copy link** in the waiting window and paste it into your browser. On Linux with a Flatpak browser, links from other apps also fail when the Flatpak document portal has stopped working: `systemctl --user restart xdg-document-portal` fixes that. |
 
 ## For developers: live Sandbox tests
 

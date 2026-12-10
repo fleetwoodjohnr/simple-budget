@@ -92,6 +92,7 @@
     "allow-plaid-search",
     "allow-plaid-link-start",
     "allow-plaid-link-poll",
+    "allow-plaid-link-reopen",
     "allow-plaid-sync",
     "allow-plaid-remove-item",
     "allow-open-help",

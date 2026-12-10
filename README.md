@@ -85,7 +85,7 @@ current desktop distributions.
 
 ## Status
 
-Version 0.1.0, the first release. What has and hasn't been checked:
+Version 0.1.1. What has and hasn't been checked:
 
 * **Checked on Linux (Fedora, x86_64):** unit and integration tests (Rust and TypeScript), an
   end-to-end test that drives the real app through every page, the update rehearsal (a signed update
