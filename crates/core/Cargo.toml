@@ -13,7 +13,7 @@ thiserror.workspace = true
 tracing.workspace = true
 secrecy.workspace = true
 # SQLCipher with a vendored OpenSSL: identical encryption on every platform, no system libcrypto needed.
-rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 dirs = "6"
 uuid = { version = "1", features = ["v4"] }
 zeroize = "1"

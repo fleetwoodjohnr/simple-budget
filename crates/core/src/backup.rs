@@ -89,7 +89,7 @@ fn not_a_backup() -> Error {
 
 /// Opens a backup on a scratch connection as `bk` and checks it end to end.
 fn attach_checked(src: &Path, password: &SecretString) -> Result<(Connection, BackupInfo)> {
-    let c = Connection::open_in_memory()?;
+    let c = db::connect(None)?;
     c.execute("ATTACH DATABASE ?1 AS bk KEY ?2", params![path_str(src)?, password.expose_secret()]).map_err(|_| not_a_backup())?;
     let meta = |k: &str| -> Result<Option<String>> {
         c.query_row("SELECT value FROM bk.setting WHERE key = ?1", [format!("{META}{k}")], |r| r.get(0))
@@ -306,7 +306,7 @@ mod tests {
         SecretString::from(PW)
     }
     fn secrets(path: &Path, pw: &str) -> i64 {
-        let c = Connection::open_in_memory().unwrap();
+        let c = db::connect(None).unwrap();
         c.execute("ATTACH DATABASE ?1 AS bk KEY ?2", params![path.to_str().unwrap(), pw]).unwrap();
         c.query_row("SELECT count(*) FROM bk.secret", [], |r| r.get(0)).unwrap()
     }

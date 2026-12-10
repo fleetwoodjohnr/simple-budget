@@ -18,13 +18,26 @@ pub fn db_path(profile_dir: &Path) -> PathBuf {
     profile_dir.join("budget.db")
 }
 
+/// Opens a database file (or an in-memory one with `None`). Every connection is opened here.
+pub fn connect(path: Option<&Path>) -> Result<Connection> {
+    // The first open runs SQLite's start-up, and SQLCipher registers `sqlcipher_export` at its very
+    // end, after SQLite already lets other threads open connections; one opened in that gap can't
+    // make backups. So later opens wait until a first one has finished.
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| drop(Connection::open_in_memory()));
+    Ok(match path {
+        Some(p) => Connection::open_with_flags(p, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?,
+        None => Connection::open_in_memory()?,
+    })
+}
+
 /// Opens (or creates) the database with `key`. A wrong key fails with [`crate::keys::KeyError::WrongPassword`]
 /// before anything is written. Before migrating an existing database, a copy of it is kept in
 /// `<profile dir>/backups/pre-migration-v<N>-<time>.db` (still encrypted with the same key).
 pub fn open(profile_dir: &Path, key: &DbKey) -> Result<Connection> {
     crate::paths::private_dir(profile_dir)?;
     let path = db_path(profile_dir);
-    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?;
+    let conn = connect(Some(&path))?;
     conn.execute_batch(&format!("PRAGMA cipher_log_level = NONE; PRAGMA key = \"{}\";", key.pragma().as_str()))?;
     // The first read decrypts page 1: a wrong key shows up here as "file is not a database".
     if let Err(e) = conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)) {

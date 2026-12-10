@@ -14,13 +14,13 @@ which is slower than a real display.
 
 The demo generator makes about 100k transactions at `SIMPLE_BUDGET_DEMO_SCALE=120` (24 months).
 
-## Database (Rust, release build, SQLCipher)
+## Database (Rust, release build, SQLCipher 4.21 / SQLite 3.54.1)
 
 | Operation | Time |
 |---|---|
-| Generate and import 24 months (~100k transactions, transfers matched, recurring found, daily balances) | 22 s |
-| Recurring detection | 0.2 s |
-| All split lines for charts (`facts`) | 0.18 s; 8 MB as JSON |
+| Generate and import 24 months (~100k transactions, transfers matched, recurring found, daily balances) | 11 s |
+| Recurring detection | 0.13 s |
+| All split lines for charts (`facts`) | 0.16 s; 8 MB as JSON |
 | Merchant list with counts | 0.05 s |
 | Transactions grid: newest 100 with total | 0.11 s |
 | Search "coffee" (4,862 matches) | 0.14 s |

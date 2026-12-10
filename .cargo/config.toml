@@ -1,0 +1,6 @@
+[env]
+# SQLCipher's start-up must finish before any connection can use it: without this flag SQLite
+# marks itself started first, so a connection opened on another thread at that moment may lack
+# sqlcipher_export (backups fail) or reach the codec early. SQLCipher's source asks for it;
+# libsqlite3-sys 0.41 doesn't set it. Checked by crates/core/tests/sqlcipher_start.rs.
+LIBSQLITE3_FLAGS = "-DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init"
