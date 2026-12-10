@@ -89,6 +89,8 @@ fn main() {
             commands::data::add_attachment,
             commands::data::get_attachment,
             commands::data::save_attachment,
+            commands::data::export_table,
+            commands::data::save_export,
             commands::plaid::plaid_status,
             commands::plaid::plaid_resume,
             commands::import::import_open,

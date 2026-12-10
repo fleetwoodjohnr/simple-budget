@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import type { Page } from '../app/store'
-import { Overview } from './Overview'
+import { Dashboards, Overview } from './Dashboards'
 import { Accounts } from './Accounts'
 import { Settings } from './Settings'
 import { Transactions } from './Transactions'
@@ -20,6 +20,6 @@ export const PAGE_VIEWS: Record<Page, ComponentType> = {
   networth: Pending,
   investments: Pending,
   reports: Pending,
-  dashboards: Pending,
+  dashboards: Dashboards,
   settings: Settings,
 }

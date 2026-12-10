@@ -162,3 +162,32 @@ If every month was within 5% of the average, the suggestion is added as a fixed 
 ### Alerts
 
 When a line reaches one of the budget's alert percentages (80% and 100% unless you change them), you get one notification for that line, that percentage and that period. The check runs after each data load, whether or not the Budgets page is open.
+
+## Charts and dashboards
+
+Charts read the same numbers as the rest of the app: "Spending" and "Income" in the chart builder are
+the definitions above (expenses minus refunds; transfers, card payments and investment moves are never
+spending), computed per split line, with excluded transactions left out.
+
+- **Sources.** Transactions; account balances (each account's balance carried forward to every month
+  end and today, debts negative); net worth (assets − debts per month end); budgets (each line's
+  budgeted, spent and remaining for the last 13 periods, from the budget rules above); recurring
+  (monthly cost = amount × periods per year ÷ 12); money flow (income category → Total income →
+  spending category or Saved); holdings; debts.
+- **Dates.** "This month", "This year" and other periods in progress end today. A dashboard's dates
+  replace each chart's own, except for charts set to "All time" (current balances) and upcoming
+  bills.
+- **Comparisons.** The same query runs again over an earlier range, then lines up by position in the
+  period: "previous month" compares Dec 1–10 with Nov 1–10, not with all of November. "Average" is the
+  mean of the 6 periods before, each the same length as the current one.
+- **Balances** are summed with "latest": the last value in each group, not a total of every day.
+- **Calculated fields** work on each group of a chart (a month, a category) after it is summed. Money
+  fields are in dollars inside a formula; a money result is rounded to the cent. Division by zero
+  gives a blank, not zero. Built in:
+  - Savings rate = (Income − Spending) ÷ Income × 100, blank when there's no income.
+  - Disposable income = Income − Essential spending.
+  - Average monthly spending = Spending ÷ the number of months the group covers.
+  - Budget variance = Budgeted − Spent.
+  - Debt to assets = Debts ÷ Assets × 100.
+  The formula language has no access to files, the network or the page: it is parsed by the app and
+  only allow-listed functions run, with limits on length and nesting.

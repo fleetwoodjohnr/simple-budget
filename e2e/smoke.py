@@ -2,7 +2,8 @@
 import sys, time
 from wd import Session, ENTER, ESCAPE
 
-app, shots = sys.argv[1], sys.argv[2]
+import os
+app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
 s = Session(app, shots)
 PW = "correct horse battery"
 
@@ -34,8 +35,9 @@ try:
 
     s.wait("//h1[.='Overview']")
     time.sleep(1)
-    spent = s.text("//p[.='Spent this month']/following-sibling::p[1]")
-    assert spent.startswith("$"), spent
+    # Overview is a dashboard: KPI tiles and ECharts canvases.
+    s.wait("//section[@aria-label='Spending this month']//p[starts-with(.,'$')]")
+    assert s.els("//section[@aria-label='Spending by category']//canvas")
     assert s.els("//*[@data-testid='profile-badge' and .='Demo data']")
     no_error_toast("overview")
     s.shot("03-overview")
@@ -94,6 +96,51 @@ try:
     s.keys(ESCAPE)
     no_error_toast("budgets")
 
+    # Dashboards: from a template, add a chart in the builder, export PNG, PDF and a table.
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    s.wait("//h1[.='Overview']")  # Overview is a dashboard too
+    s.click("//button[@aria-label='New dashboard']")
+    s.click("//div[@role='radio' and contains(.,'Income and expenses')]")
+    s.click("//button[.='Create']")
+    s.wait("//h1[.='Income and expenses']")
+    s.wait("//section[@aria-label='Where income goes']//canvas")
+    s.wait("//section[@aria-label='Spending by category and month']//td[starts-with(.,'$')]")
+    time.sleep(1)
+    no_error_toast("dashboard")
+    s.shot("12-dashboard")
+    s.click("//button[contains(.,'Edit')]")
+    s.click("//button[contains(.,'Chart')]")
+    s.wait("//*[@data-shelf='x']//span[contains(.,'Category')]")
+    s.click("//button[.//span[.='Merchant']]")  # a click adds the field to the next shelf
+    s.wait("//*[@data-shelf='color']//span[contains(.,'Merchant')]")
+    s.click("//button[@aria-label='Remove Merchant']")
+    s.click("//button[@aria-pressed and contains(.,'Donut')]")
+    s.type_into("//label[contains(.,'Title')]//input | //input[@placeholder='Untitled chart']", "Spending mix")
+    s.wait("//div[@role='dialog']//canvas")
+    s.shot("13-builder")
+    s.click("//button[.='Save chart']")
+    s.wait("//section[@aria-label='Spending mix']")
+    s.click("//button[contains(.,'Done')]")
+    s.wait("//section[@aria-label='Spending mix']//canvas")
+    for item, ext in (("Save as image (PNG)", "png"), ("Save as PDF", "pdf")):
+        s.click("//button[@aria-label='More']")
+        s.click(f"//*[@role='menuitem' and .='{item}']")
+        path = os.path.join(saved, f"Income and expenses.{ext}")
+        for _ in range(60):
+            if os.path.exists(path) and os.path.getsize(path) > 10000:
+                break
+            time.sleep(0.5)
+        else:
+            raise SystemExit(f"{ext} export missing")
+    # Radix menus open from the keyboard (or a real pointer), not a scripted click.
+    s.js("document.querySelector(\"section[aria-label='Spending mix'] button[aria-label^='Export data']\").focus()")
+    s.keys(ENTER)
+    s.wait("//*[@role='menuitem' and .='Data as Excel']")
+    s.keys("\ue015", ENTER)  # down to "Data as Excel"
+    s.wait("//*[contains(.,'Data exported')]")
+    assert os.path.exists(os.path.join(saved, "Spending mix.xlsx"))
+    no_error_toast("dashboard-export")
+
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//h1[.='Settings']")
     s.shot("05-settings")
@@ -108,7 +155,7 @@ try:
     # Lock: the data must leave the page, not just be covered.
     s.click("//button[@aria-label='Lock']")
     s.wait("//h1[contains(.,'Simple Budget is locked')]")
-    assert not s.els("//*[contains(.,'Spent this month')]"), "data still in the DOM after lock"
+    assert not s.els("//section[@aria-label='Spending this month']"), "data still in the DOM after lock"
     s.shot("07-locked")
     s.type_into("//input[@type='password']", "wrong password!")
     s.click("//button[@type='submit']")

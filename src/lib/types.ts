@@ -232,7 +232,7 @@ export interface Notification {
   read: boolean
 }
 
-export type DocKind = 'budget' | 'budget_template' | 'goal' | 'scenario' | 'dashboard' | 'calc_field' | 'import_template' | 'planned' | 'report'
+export type DocKind = 'budget' | 'budget_template' | 'goal' | 'scenario' | 'dashboard' | 'dashboard_template' | 'calc_field' | 'import_template' | 'planned' | 'report'
 
 export interface Doc<T = unknown> {
   id: string
@@ -440,4 +440,9 @@ export interface Imported {
   likelySkipped: number
   invalid: number
   accounts: string[]
+}
+
+export interface ExportTable {
+  columns: { label: string; type: 'text' | 'date' | 'money' | 'number' | 'percent' }[]
+  rows: (string | number | boolean | null)[][]
 }

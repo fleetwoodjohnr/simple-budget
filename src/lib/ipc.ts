@@ -9,9 +9,9 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong.'): st
   return isCmdError(e) ? e.message : e instanceof Error ? e.message : fallback
 }
 
-async function call<R>(cmd: string, args?: Record<string, unknown>): Promise<R> {
+async function call<R>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<R> {
   try {
-    return await invoke<R>(cmd, args)
+    return await invoke<R>(cmd, args, headers ? { headers } : undefined)
   } catch (e) {
     throw isCmdError(e) ? e : ({ code: 'internal', message: 'Something went wrong.', details: String(e) } satisfies T.CmdError)
   }
@@ -53,6 +53,9 @@ export const api = {
   getAttachments: (txnId: number) => call<[number, string, string, number][]>('get_attachments', { txnId }),
   getAttachment: (id: number) => call<ArrayBuffer>('get_attachment', { id }),
   saveAttachment: (id: number) => call<boolean>('save_attachment', { id }),
+  exportTable: (name: string, format: 'csv' | 'xlsx' | 'json', table: T.ExportTable) => call<boolean>('export_table', { name, format, table }),
+  /** Saves bytes made here (PNG, PDF, a dashboard file). The name goes in a header, so it's kept to plain ASCII. */
+  saveExport: (name: string, bytes: Uint8Array) => call<boolean>('save_export', bytes, { 'x-name': name.replace(/[^\w .()-]+/g, '-').slice(0, 180) }),
 
   saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
   deleteDoc: (id: string) => call<void>('delete_doc', { id }),

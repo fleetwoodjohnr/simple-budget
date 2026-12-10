@@ -74,6 +74,8 @@
     "allow-add-attachment",
     "allow-get-attachment",
     "allow-save-attachment",
+    "allow-export-table",
+    "allow-save-export",
     "allow-plaid-status",
     "allow-plaid-save-keys",
     "allow-plaid-forget-keys",

@@ -543,8 +543,18 @@ pub struct Doc {
     pub updated_at: String,
 }
 
-pub const DOC_KINDS: &[&str] =
-    &["budget", "budget_template", "goal", "scenario", "dashboard", "calc_field", "import_template", "planned", "report"];
+pub const DOC_KINDS: &[&str] = &[
+    "budget",
+    "budget_template",
+    "goal",
+    "scenario",
+    "dashboard",
+    "dashboard_template",
+    "calc_field",
+    "import_template",
+    "planned",
+    "report",
+];
 
 pub fn docs(conn: &Connection, kind: &str) -> Result<Vec<Doc>> {
     let mut st = conn.prepare("SELECT id, kind, name, body, sort, updated_at FROM doc WHERE kind = ?1 ORDER BY sort, name")?;

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use simple_budget_core::edit::{self, AccountPatch, CategoryPatch, ManualTxn, NewAccount, RecurringEdit, RuleView, Scope, SplitLine};
 use simple_budget_core::views::{self, DebtTermsView, Doc, TxnQuery};
-use simple_budget_core::{categorize, db, recurring, transfers};
+use simple_budget_core::{categorize, db, export, recurring, transfers};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
@@ -136,4 +136,53 @@ pub async fn save_attachment(app: tauri::AppHandle, state: State<'_, AppState>, 
 #[tauri::command]
 pub async fn get_attachment(state: State<'_, AppState>, id: i64) -> CmdResult<tauri::ipc::Response> {
     state.with(|s| Ok(tauri::ipc::Response::new(edit::attachment(&s.conn, id)?.2)))
+}
+
+// ---------- exports ----------
+
+const EXPORT_EXTS: &[&str] = &["csv", "xlsx", "json", "png", "pdf"];
+const MAX_EXPORT: usize = 200 * 1024 * 1024;
+
+/// Asks where to save and writes the file. `name` is a suggested file name; its extension must be
+/// one the app exports.
+fn save_bytes(app: &tauri::AppHandle, name: &str, bytes: &[u8]) -> CmdResult<bool> {
+    let name = std::path::Path::new(name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if name.len() > 200 || !EXPORT_EXTS.contains(&ext.as_str()) {
+        return Err(CmdError::invalid("That isn't a file type the app exports."));
+    }
+    if bytes.len() > MAX_EXPORT {
+        return Err(CmdError::invalid("This export is too large."));
+    }
+    // Debug builds only: the e2e test can't click through the native save dialog.
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("SIMPLE_BUDGET_E2E_SAVE") {
+        std::fs::write(std::path::Path::new(&dir).join(&name), bytes)?;
+        return Ok(true);
+    }
+    let Some(file) = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]).blocking_save_file() else {
+        return Ok(false);
+    };
+    std::fs::write(file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?, bytes)?;
+    Ok(true)
+}
+
+/// Writes a table as CSV, Excel or JSON (with the formula guard) and saves it where the user picks.
+#[tauri::command]
+pub async fn export_table(app: tauri::AppHandle, name: String, format: export::ExportFormat, table: export::Table) -> CmdResult<bool> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || export::write(&table, format))
+        .await
+        .map_err(|e| CmdError::new("io", e.to_string()))??;
+    save_bytes(&app, &name, &bytes)
+}
+
+/// Saves bytes the window made (a dashboard image or PDF, a dashboard file). Sent raw, with the file
+/// name in the `x-name` header.
+#[tauri::command]
+pub async fn save_export(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> CmdResult<bool> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CmdError::invalid("Expected the file's bytes."));
+    };
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).unwrap_or("");
+    save_bytes(&app, name, bytes)
 }
