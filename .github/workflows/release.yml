@@ -93,6 +93,7 @@ jobs:
             target/${{ matrix.target }}/release/bundle/**/*.app.tar.gz
             target/${{ matrix.target }}/release/bundle/**/*.dmg
             target/${{ matrix.target }}/release/bundle/**/*.sig
+            !target/${{ matrix.target }}/release/bundle/appimage/tools/**
 
   # Arch Linux package from the x86_64 .deb (same binary), with the checksum filled in.
   arch:
@@ -143,7 +144,8 @@ jobs:
   publish:
     # Arch and Flatpak packages are extras: their failure doesn't hold back the release.
     needs: [build, arch, flatpak]
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref_type == 'tag' }}
+    # A run started by hand stops before the attestation and publishing.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -167,7 +169,7 @@ jobs:
       - name: Check signatures, write update feeds and SHA256SUMS
         run: node scripts/release-manifest.mjs release
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: Sign SHA256SUMS (verify with minisign -Vm SHA256SUMS -P <key in README>)
         run: |
           npx tauri signer sign release/SHA256SUMS > /dev/null
@@ -182,10 +184,12 @@ jobs:
           cargo install cargo-cyclonedx --locked
           cargo cyclonedx --format json
           for f in $(git ls-files --others --exclude-standard -- '*.cdx.json'); do cp "$f" "release/sbom-cargo-$(basename "$f")"; done
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: release/SHA256SUMS
       - name: Publish
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
