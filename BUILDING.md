@@ -44,11 +44,11 @@ every platform and doesn't depend on the system's OpenSSL. Two things follow:
 
 | System | Architecture | Release files | Built on | Checked so far |
 |---|---|---|---|---|
-| Linux | x86_64 | AppImage, deb, rpm, Arch package, Flatpak | `ubuntu-22.04` (deb/rpm/AppImage), Arch and Flatpak containers | Tests, end-to-end test and AppImage/deb/rpm build on Fedora; Arch package built in a container |
-| Linux | ARM64 | AppImage, deb, rpm | `ubuntu-22.04-arm` | Not yet |
-| Windows 10/11 | x64 | NSIS installer; MSI (stable releases only) | `windows-2022` | Not yet; Rust code type-checks for the target |
-| Windows 11 | ARM64 | NSIS installer | `windows-11-arm` | Not yet |
-| macOS | Apple silicon and Intel (universal) | `.dmg`; `.app.tar.gz` for updates | `macos-15` | Not yet; Rust code type-checks for the target |
+| Linux | x86_64 | AppImage, deb, rpm, Arch package, Flatpak | `ubuntu-22.04` (deb/rpm/AppImage), Arch and Flatpak containers | Tests and end-to-end test on Fedora and in CI (Ubuntu 22.04); the released program checked against the live update feed |
+| Linux | ARM64 | AppImage, deb, rpm | `ubuntu-22.04-arm` | Built and tested in CI; not run by a person yet |
+| Windows 10/11 | x64 | NSIS installer; MSI (stable releases only) | `windows-2022` | Built and tested in CI; not run by a person yet |
+| Windows 11 | ARM64 | NSIS installer | `windows-11-arm` | Built and tested in CI; not run by a person yet |
+| macOS | Apple silicon and Intel (universal) | `.dmg`; `.app.tar.gz` for updates | `macos-15` | Built and tested in CI; not run by a person yet |
 
 Linux packages need WebKitGTK 4.1; the deb and rpm declare it. The AppImage bundles most of the
 rest. There is no portable Windows zip: the Tauri bundler writes the installer type into the

@@ -85,18 +85,22 @@ current desktop distributions.
 
 ## Status
 
-Version 0.1.0, not released yet. What has and hasn't been checked:
+Version 0.1.0, the first release. What has and hasn't been checked:
 
 * **Checked on Linux (Fedora, x86_64):** unit and integration tests (Rust and TypeScript), an
   end-to-end test that drives the real app through every page, the update rehearsal (a signed update
   installs; tampered, replayed and older updates are refused), a release build of the AppImage, deb
   and rpm, the Arch package, and timings at 100,000 transactions ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
+* **Checked in CI (GitHub Actions):** the tests on Linux and Windows (x64 and ARM64) and macOS; the
+  end-to-end test on Ubuntu 22.04; release builds for every platform in the table above; the released program
+  finds the live update feed and reports it's current.
 * **Not yet checked:**
   * a live Plaid connection: no Sandbox keys were available during development, so Hosted Link,
     OAuth banks, sync and reconnect have only been tested against recorded fixtures;
   * Plaid Production on the Trial plan, and specific banks;
   * Touch ID and Windows Hello on real hardware (built and type-checked only);
-  * any Windows, macOS or ARM build, the Flatpak, and the release workflow itself, until they run in CI;
+  * installing and running the Windows, macOS, ARM and Flatpak builds on real machines (they're built
+    and their tests pass in CI, but nobody has run them yet);
   * updating an installed copy on Windows or macOS (the rehearsal covers the Linux AppImage path);
   * locking when the screen locks without the computer sleeping (sleep is detected; a plain screen
     lock is caught by the inactivity timer).
