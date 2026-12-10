@@ -8,6 +8,7 @@ import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { api } from '../lib/ipc'
 import * as B from '../lib/budget'
+import { parseGoal } from '../lib/goals'
 import { type Option, type Theme, fmt, option, theme, typeInfo } from '../lib/charts'
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, withDashboard } from '../lib/dashboard'
 import { today as todayFn } from '../lib/finance'
@@ -27,18 +28,22 @@ export interface ChartData {
 /** Everything charts read: the store's data plus budgets and calculated fields (stored as documents). */
 export function useChartData(): ChartData | null {
   const data = useApp((s) => s.data)
-  const [docs, setDocs] = useState<{ budgets: Ctx['budgets']; calcs: CalcDef[]; version: number } | null>(null)
+  const [docs, setDocs] = useState<{ budgets: Ctx['budgets']; goals: Ctx['goals']; calcs: CalcDef[]; version: number } | null>(null)
   const version = data?.version ?? 0
   useEffect(() => {
     if (!data) return
     let live = true
-    void Promise.all([api.getDocs<unknown>('budget'), api.getDocs<unknown>('calc_field')])
-      .then(([budgets, calcs]) => {
+    void Promise.all([api.getDocs<unknown>('budget'), api.getDocs<unknown>('calc_field'), api.getDocs<unknown>('goal')])
+      .then(([budgets, calcs, goals]) => {
         if (!live) return
         setDocs({
           budgets: budgets.flatMap((d) => {
             const b = B.parseBudget(d.body)
             return b ? [{ name: d.name, b }] : []
+          }),
+          goals: goals.flatMap((d) => {
+            const goal = parseGoal(d.body)
+            return goal ? [{ id: d.id, name: d.name, goal }] : []
           }),
           calcs: calcs.flatMap((d) => {
             const c = d.body as Partial<CalcDef>
@@ -47,14 +52,14 @@ export function useChartData(): ChartData | null {
           version,
         })
       })
-      .catch(() => live && setDocs({ budgets: [], calcs: [], version }))
+      .catch(() => live && setDocs({ budgets: [], goals: [], calcs: [], version }))
     return () => {
       live = false
     }
   }, [version])
   return useMemo(() => {
     if (!data || !docs) return null
-    const ctx: Ctx = { ...data, budgets: docs.budgets, today: todayFn() }
+    const ctx: Ctx = { ...data, budgets: docs.budgets, goals: docs.goals, today: todayFn() }
     return { ctx, calcs: [...BUILTIN_CALCS, ...docs.calcs], version: docs.version * 1000 + version }
   }, [docs, version])
 }

@@ -11,6 +11,7 @@ import { Dialogs } from './Dialogs'
 import { useAutoSync } from './bank'
 import { useBudgetAlerts } from '../pages/Budgets'
 import { useForecastAlerts } from '../pages/CashFlow'
+import { useGoalAlerts } from '../pages/Goals'
 
 function Toasts() {
   const toasts = useApp((s) => s.toasts)
@@ -72,6 +73,7 @@ export function App() {
   useAutoSync()
   useBudgetAlerts()
   useForecastAlerts()
+  useGoalAlerts()
   return (
     <TooltipProvider>
       <Crash>

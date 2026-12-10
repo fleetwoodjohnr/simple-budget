@@ -18,9 +18,9 @@ function balanceNote(a: Account) {
   return a.balanceSource === 'cached' ? `Bank balance as of ${when}` : a.balanceSource === 'live' ? `Live balance, ${when}` : `Entered by you, ${when}`
 }
 
-function AddAccount({ onClose }: { onClose: () => void }) {
+export function AddAccount({ onClose, kind: initialKind = 'depository' }: { onClose: () => void; kind?: AccountType }) {
   const [name, setName] = useState('')
-  const [kind, setKind] = useState<AccountType>('depository')
+  const [kind, setKind] = useState<AccountType>(initialKind)
   const [institution, setInstitution] = useState('')
   const [balance, setBalance] = useState('')
   const cents = parseMoney(balance || '0')
@@ -70,7 +70,7 @@ function AddAccount({ onClose }: { onClose: () => void }) {
   )
 }
 
-function EditBalance({ a, onClose }: { a: Account; onClose: () => void }) {
+export function EditBalance({ a, onClose }: { a: Account; onClose: () => void }) {
   const [v, setV] = useState(toDecimal(a.balanceCurrent ?? 0))
   const [date, setDate] = useState(F.today())
   const cents = parseMoney(v)

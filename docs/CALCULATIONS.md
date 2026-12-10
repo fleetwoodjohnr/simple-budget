@@ -191,3 +191,46 @@ spending), computed per split line, with excluded transactions left out.
   - Debt to assets = Debts ÷ Assets × 100.
   The formula language has no access to files, the network or the page: it is parsed by the app and
   only allow-listed functions run, with limits on length and nesting.
+
+## Recurring payments and subscriptions
+
+- A series is detected from at least three payments to the same merchant at a steady interval (two for yearly and twice-yearly ones), weekly to annual, with similar amounts. Detection runs after every sync and file import. You confirm, edit or dismiss each one; dismissed series are left out everywhere.
+- **Per month / per year**: the series' typical amount × how often it happens (weekly = 52/12 a month, every two weeks = 26/12, twice a month = 2, quarterly = 1/3, and so on).
+- **Average**: the mean of the last 12 payments. A **price change** is a payment more than 2% away from the one before it.
+- **Next date**: the last payment plus one interval; monthly series keep their day of the month (Jan 31 → Feb 28 → Mar 31).
+- A notification is raised when a confirmed bill or subscription is due within three days. Simple Budget never pays, changes or cancels anything.
+
+## Cash flow forecast
+
+All figures are projections, labelled as such.
+
+- **Start**: the balances of accounts marked as cash (checking and savings by default), as of their last update.
+- **Recurring**: every series that isn't dismissed repeats on its schedule at its typical amount. Transfers between your own accounts are left out (they don't change your cash in total).
+- **Card balances** already owed are paid in full on the card's next due date (or in 14 days when unknown).
+- **Everyday spending** is spread evenly across the days: by default your average monthly spending over the last three full months, minus the bills and subscriptions already counted above. You can use your budget's flexible lines, or your own figure, instead. The daily amount is `monthly × 12 ÷ 365.25`, rounded so the days add up to the exact total.
+- **Planned** transactions and **what-ifs** (income up or down by a percentage, a changed or stopped series, an added amount, a debt paid off early) apply only to the projection and are compared against the baseline.
+- A **shortfall** is any day the projected cash falls below zero. Interest, investment returns and taxes aren't projected.
+
+## Savings goals
+
+- A goal sets aside amounts from one or more accounts. No money moves.
+- **No double counting**: if an account's balance is less than what all goals set aside from it, each goal's share from that account is scaled down in proportion (rounded down to the cent).
+- **Progress** = what the goal has ÷ its target. **Needed** = what's left ÷ the number of planned contributions between tomorrow and the target date (rounded up to the cent).
+- **Estimated completion**: the date of the contribution that reaches the target at your planned amount; without a plan, at your average over the last 90 days. A dated goal is **behind** when that date is after the target date.
+- Changing a goal's set-aside amounts records the difference as a contribution on that day.
+
+## Debt
+
+- **Interest each month** = balance × APR ÷ 12, rounded to the cent, added before that month's payment. Real lenders often compound daily, so their figures can differ by a little.
+- An unknown **minimum payment** is estimated as 1% of the balance plus a month's interest, at least $25; an unknown APR counts as 0% (the page says when terms are missing).
+- **Plans**: minimums only; snowball (smallest balance first) and avalanche (highest rate first), where the extra plus each paid-off debt's minimum goes to the next debt; your own order; fixed payments per debt; or the extra on one chosen debt. Minimums stay at today's amount. A plan that doesn't finish within 50 years is shown as "never".
+- **Card utilization** = card balances ÷ card credit limits. **Interest, last year** is interest charges recorded as transactions; interest inside a loan payment isn't broken out.
+- Terms you enter by hand are kept; later bank syncs don't overwrite them.
+
+## Net worth and investments
+
+- **Net worth** = total assets − total debts, from each open account's current balance. Over time, each month uses the last balance recorded for each account on or before that month's end.
+- **Liquid net worth** = balances of accounts marked as cash and liquid assets − all debts (including mortgages and loans).
+- Assets you add by hand (a home, a car) count at the value you last entered.
+- **Contributions and withdrawals** come from the brokerage's investment transactions (contribution or deposit; withdrawal or distribution). **Market change and income** over 12 months = the change in value − (contributions − withdrawals). It includes dividends, interest and fees, and is not a rate of return.
+- **Unrealized gain** = value − cost basis, for holdings whose brokerage reports a cost basis. Simple Budget doesn't calculate rates of return or fetch market prices.

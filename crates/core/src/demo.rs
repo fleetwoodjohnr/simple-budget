@@ -375,6 +375,7 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
         ..Default::default()
     };
     let brk = last("demo-brk").unwrap_or(0);
+    let card = last("demo-card").unwrap_or(0).abs();
     let k = last("demo-401k").unwrap_or(0);
     let holding = |acc: &str, sec: &str, value: i64, price_cents: i64| IngestHolding {
         account_provider_id: acc.into(),
@@ -427,7 +428,8 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
             IngestDebt {
                 account_provider_id: "demo-card".into(),
                 apr_bp: Some(2_499),
-                min_payment: Some(3_500),
+                // Like most issuers: 1% of the balance plus the month's interest, at least $35.
+                min_payment: Some((card / 100 + card * 2_499 / 10_000 / 12).max(3_500)),
                 next_due: next_month(25),
                 ..Default::default()
             },
@@ -490,6 +492,34 @@ pub fn install(conn: &mut Connection, today: NaiveDate, scale: u32) -> Result<()
         "INSERT INTO doc(id, kind, name, body, sort, updated_at) VALUES ('demo-budget', 'budget', 'Household', ?1, 0, ?2)",
         params![budget.to_string(), crate::now_iso()],
     )?;
+    // Two savings goals in the shape the Goals page stores (src/lib/goals.ts), set aside from savings.
+    let (sav, sav_bal): (String, i64) =
+        tx.query_row("SELECT id, balance_current FROM account WHERE provider_id = 'demo-sav'", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let history = |total: i64, months: u32| -> Vec<serde_json::Value> {
+        (0..months)
+            .rev()
+            .map(|m| serde_json::json!([(today - Months::new(m)).with_day(1).expect("day 1 exists").to_string(), total / months as i64]))
+            .collect()
+    };
+    let (emergency, trip) = (sav_bal * 60 / 100 / 100 * 100, sav_bal * 15 / 100 / 100 * 100);
+    let goals = [
+        (
+            "demo-goal-emergency",
+            "Emergency fund",
+            serde_json::json!({ "kind": "emergency", "target": 2_400_000, "targetDate": null, "allocations": [{ "accountId": sav, "amount": emergency }], "plan": { "amount": 50_000, "frequency": "monthly" }, "history": history(emergency, 12) }),
+        ),
+        (
+            "demo-goal-trip",
+            "Summer trip",
+            serde_json::json!({ "kind": "vacation", "target": 450_000, "targetDate": (today + Months::new(7)).to_string(), "allocations": [{ "accountId": sav, "amount": trip }], "plan": { "amount": 25_000, "frequency": "monthly" }, "history": history(trip, 6) }),
+        ),
+    ];
+    for (i, (id, name, body)) in goals.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO doc(id, kind, name, body, sort, updated_at) VALUES (?1, 'goal', ?2, ?3, ?4, ?5)",
+            params![id, name, body.to_string(), i as i64, crate::now_iso()],
+        )?;
+    }
     crate::db::set_setting(&tx, "demo.installed", &crate::now_iso())?;
     tx.commit()?;
     Ok(())

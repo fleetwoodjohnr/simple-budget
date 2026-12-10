@@ -40,7 +40,7 @@ const ctx: Ctx = {
   accounts: [acct('card', 'credit'), acct('chk', 'depository')],
   categories: [cat(1, 'Food'), cat(2, 'Restaurants', 1), cat(9, 'Paycheck', null, 'income')],
   merchants: [], facts: f, balances: { account: ['chk', 'chk', 'card'], date: ['2026-10-15', '2026-11-20', '2026-11-01'], balance: [50_000, 70_000, 2_000] },
-  tags: [], recurring: [], holdings: [], debtTerms: [], budgets: [], today: '2026-12-10',
+  tags: [], recurring: [], holdings: [], debtTerms: [], budgets: [], goals: [], today: '2026-12-10',
 }
 const all = { preset: 'all' } as const
 

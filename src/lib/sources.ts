@@ -7,6 +7,7 @@ import { EXCLUDED, INCOME_KINDS, SPENDING_KINDS, addMonths, isLiability, monthEn
 import { KIND_LABEL, categoryIndex } from './names'
 import type { Account, Balances, Category, DebtTerms, Facts, Frequency, Holding, Merchant, Recurring, Tag } from './types'
 import type { Value } from './calc'
+import { GOAL_KIND, type Goal, effective } from './goals'
 
 export type FieldType = 'date' | 'money' | 'number' | 'percent' | 'text'
 export type Agg = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'countd' | 'median' | 'last'
@@ -31,6 +32,7 @@ export interface Ctx {
   holdings: Holding[]
   debtTerms: DebtTerms[]
   budgets: { name: string; b: B.Budget }[]
+  goals: { id: string; name: string; goal: Goal }[]
   today: string
 }
 
@@ -273,6 +275,21 @@ const flows: Source = {
   },
 }
 
-export const SOURCES: Source[] = [transactions, balances, networth, budgets, recurring, flows, holdings, debts]
+const goals: Source = {
+  id: 'goals',
+  label: 'Savings goals',
+  about: 'Each goal with what it has set aside (never counting the same dollars twice) and its target.',
+  date: null,
+  fields: [dim('goal', 'Goal'), dim('goal_type', 'Goal type'), dim('target_date', 'Target date', 'date'), measure('saved', 'Saved'), measure('target', 'Target'), measure('remaining', 'Still to save'), measure('progress', 'Progress', 'avg', 'percent')],
+  rows: (c) => {
+    const have = effective(c.goals, c.accounts)
+    return c.goals.map(({ id, name, goal }) => {
+      const saved = have.get(id) ?? 0
+      return [name, GOAL_KIND[goal.kind], goal.targetDate, saved, goal.target, Math.max(0, goal.target - saved), Math.min(1, saved / goal.target)]
+    })
+  },
+}
+
+export const SOURCES: Source[] = [transactions, balances, networth, budgets, recurring, flows, holdings, debts, goals]
 export const source = (id: string) => SOURCES.find((s) => s.id === id) ?? SOURCES[0]
-// Goals and forecasts join SOURCES with their pages (phase 5).
+// ponytail: no forecast source; the Cash Flow page charts and exports it. Add one if dashboards need it.
