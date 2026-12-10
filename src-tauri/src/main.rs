@@ -31,6 +31,7 @@ fn main() {
             commands::lock,
             commands::set_password,
             commands::set_pin,
+            commands::set_biometric,
             commands::new_recovery_code,
             commands::delete_profile,
             commands::reset_demo,

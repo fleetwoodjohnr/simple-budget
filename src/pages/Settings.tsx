@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { KeyRound, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { lock, refreshInfo, reload, set, toast, useApp, openData } from '../app/store'
-import { PROFILE_LABEL } from '../app/Lock'
+import { BIO_NAME, PROFILE_LABEL } from '../app/Lock'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 import { api, errorMessage } from '../lib/ipc'
 import type { AppConfig, BackupInfo, BackupSchedule } from '../lib/types'
@@ -122,6 +122,14 @@ function Security() {
           {lockInfo.hasPin ? 'Change…' : 'Set a PIN…'}
         </Btn>
       </Row>
+      {info.biometric && info.keyring && (
+        <Row
+          title={BIO_NAME[info.os] ?? 'Fingerprint or face'}
+          text="Unlock with your fingerprint or face. It’s weaker than the app password: a copy of the database key is kept in your system keychain, so anyone who can use your signed-in account and its keychain could open your data without the password."
+        >
+          <Switch label={`Unlock with ${BIO_NAME[info.os] ?? 'fingerprint or face'}`} checked={lockInfo.hasBiometric} onChange={(on) => api.setBiometric(on).then(() => after(on ? 'Turned on' : 'Turned off'), (e) => toast(errorMessage(e), 'error'))} />
+        </Row>
+      )}
       <Row title="Recovery code" text="Opens your data if you forget the password or the keychain is reset. Making a new one replaces the old one.">
         <Btn onClick={() => setForm('recovery')}>
           <KeyRound className="size-4" /> New recovery code…

@@ -546,6 +546,23 @@ mod tests {
     }
 
     #[test]
+    fn biometric_copy_is_separate_and_removable() {
+        let dir = tempfile::tempdir().unwrap();
+        let kr = MemoryKeyring::default();
+        let ks = KeyStore::new(dir.path(), Profile::Production, Some(&kr));
+        let (key, _) = ks.create(Some(&pw("correct horse"))).unwrap();
+        assert!(matches!(ks.unlock_biometric(), Err(KeyError::KeyMissing)), "off until turned on");
+        ks.set_biometric(&key, true).unwrap();
+        assert!(ks.info().unwrap().has_biometric);
+        assert!(kr.get("dbkey-bio:production").unwrap().is_some());
+        assert_eq!(ks.unlock_biometric().unwrap().pragma().as_str(), key.pragma().as_str());
+        assert!(ks.unlock_keyring().is_err(), "the password still guards the main copy");
+        ks.set_biometric(&key, false).unwrap();
+        assert!(kr.get("dbkey-bio:production").unwrap().is_none(), "turning it off deletes the copy");
+        assert!(matches!(ks.unlock_biometric(), Err(KeyError::KeyMissing)));
+    }
+
+    #[test]
     fn no_keyring_requires_password() {
         let dir = tempfile::tempdir().unwrap();
         let ks = KeyStore::new(dir.path(), Profile::Sandbox, None);

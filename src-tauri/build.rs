@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "lock",
     "set_password",
     "set_pin",
+    "set_biometric",
     "new_recovery_code",
     "delete_profile",
     "reset_demo",

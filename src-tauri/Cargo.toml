@@ -12,6 +12,7 @@ serde_json = "1"
 
 [dependencies]
 simple-budget-core.workspace = true
+simple-budget-presence.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Used from Rust only, to open Plaid Hosted Link and fixed help pages; the webview has no opener permission.

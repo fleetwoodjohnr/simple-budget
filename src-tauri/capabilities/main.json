@@ -11,6 +11,7 @@
     "allow-lock",
     "allow-set-password",
     "allow-set-pin",
+    "allow-set-biometric",
     "allow-new-recovery-code",
     "allow-delete-profile",
     "allow-reset-demo",

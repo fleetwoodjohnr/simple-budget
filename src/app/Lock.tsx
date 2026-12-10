@@ -136,23 +136,26 @@ function CreateProfile({ onBack }: { onBack?: () => void }) {
   )
 }
 
-type Method = 'keyring' | 'password' | 'pin' | 'recovery'
+type Method = 'keyring' | 'password' | 'pin' | 'recovery' | 'biometric'
+export const BIO_NAME: Record<string, string> = { macos: 'Touch ID', windows: 'Windows Hello' }
 
 function Unlock({ onCreate }: { onCreate: () => void }) {
   const { info, last } = useApp(useShallow((s) => ({ info: s.info!, last: s.profile })))
   const existing = info.profiles.filter((p) => p.lock.exists)
   const [profile, setProfile] = useState<Profile>(last && existing.some((p) => p.profile === last) ? last : existing[0].profile)
   const lockInfo = existing.find((p) => p.profile === profile)!.lock
-  const [method, setMethod] = useState<Method>(lockInfo.hasPassword ? 'password' : 'keyring')
+  const first = (l: typeof lockInfo): Method => (info.biometric && l.hasBiometric ? 'biometric' : l.hasPassword ? 'password' : 'keyring')
+  const [method, setMethod] = useState<Method>(first(lockInfo))
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const needsSecret = method !== 'keyring'
+  const needsSecret = method !== 'keyring' && method !== 'biometric'
+  const bio = BIO_NAME[info.os] ?? 'fingerprint or face'
 
   function pick(p: Profile) {
     setProfile(p)
     const l = existing.find((x) => x.profile === p)!.lock
-    setMethod(l.hasPassword ? 'password' : 'keyring')
+    setMethod(first(l))
     setSecret('')
     setError(null)
   }
@@ -199,12 +202,17 @@ function Unlock({ onCreate }: { onCreate: () => void }) {
         <ErrorText error={error} />
         <Btn type="submit" variant="primary" size="lg" disabled={busy || (needsSecret && !secret)}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />}
-          Unlock
+          {method === 'biometric' ? `Unlock with ${bio}` : 'Unlock'}
         </Btn>
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px]">
           {method !== 'password' && lockInfo.hasPassword && (
             <button type="button" className="text-accent-ink hover:underline" onClick={() => (setMethod('password'), setSecret(''))}>
               Use app password
+            </button>
+          )}
+          {method !== 'biometric' && info.biometric && lockInfo.hasBiometric && (
+            <button type="button" className="text-accent-ink hover:underline" onClick={() => (setMethod('biometric'), setSecret(''))}>
+              Use {bio}
             </button>
           )}
           {method !== 'pin' && lockInfo.hasPin && (

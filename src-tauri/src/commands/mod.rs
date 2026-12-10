@@ -106,8 +106,7 @@ pub async fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
         os: std::env::consts::OS,
         keyring: state.keyring.is_some(),
         keyring_error: state.keyring_error.clone(),
-        // ponytail: Touch ID / Windows Hello not wired yet; add with the platform presence check.
-        biometric: false,
+        biometric: simple_budget_presence::available(),
         profiles,
         open: state.session().as_ref().map(|s| s.profile),
         config: state.config(),
@@ -166,6 +165,16 @@ pub enum Method {
     Password,
     Pin,
     Recovery,
+    Biometric,
+}
+
+/// Touch ID or Windows Hello; fails unless the person confirmed.
+fn confirm_presence(reason: &str) -> CmdResult<()> {
+    match simple_budget_presence::confirm(reason) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(CmdError::new("cancelled", format!("{} didn’t confirm it’s you.", simple_budget_presence::name()))),
+        Err(e) => Err(CmdError::new("unavailable", e)),
+    }
 }
 
 #[tauri::command]
@@ -176,6 +185,10 @@ pub async fn unlock(state: State<'_, AppState>, profile: Profile, method: Method
         Method::Password => Unlock::Password(need()?),
         Method::Pin => Unlock::Pin(need()?),
         Method::Recovery => Unlock::Recovery(need()?.expose_secret().to_string()),
+        Method::Biometric => {
+            confirm_presence("unlock your budget")?;
+            Unlock::Biometric
+        }
     };
     let mut g = state.session();
     *g = None;
@@ -213,6 +226,17 @@ pub async fn set_password(state: State<'_, AppState>, current: Option<String>, p
 pub async fn set_pin(state: State<'_, AppState>, pin: Option<String>) -> CmdResult<()> {
     state
         .with(|s| Ok(KeyStore::new(&state.paths.profile_dir(s.profile), s.profile, state.keyring()).set_pin(&s.key, secret(pin).as_ref())?))
+}
+
+/// Turns fingerprint or face unlock on (after the OS confirms it's you) or off. On, a copy of the
+/// database key sits in the system keychain: anyone who can use this signed-in account and its
+/// keychain could open the data without the app password. The Security card says so.
+#[tauri::command]
+pub async fn set_biometric(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
+    if on {
+        confirm_presence("turn on fingerprint or face unlock")?;
+    }
+    state.with(|s| Ok(KeyStore::new(&state.paths.profile_dir(s.profile), s.profile, state.keyring()).set_biometric(&s.key, on)?))
 }
 
 /// Replaces the recovery code. With an app password set, it must be entered: the code is a permanent unlock credential.
