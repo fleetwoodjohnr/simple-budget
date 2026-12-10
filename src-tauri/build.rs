@@ -68,6 +68,7 @@ const COMMANDS: &[&str] = &[
     "delete_recurring",
     "detect_recurring",
     "mark_read",
+    "notify",
     "get_settings",
     "set_setting",
     "add_attachment",

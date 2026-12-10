@@ -83,6 +83,7 @@ fn main() {
             commands::data::delete_recurring,
             commands::data::detect_recurring,
             commands::data::mark_read,
+            commands::data::notify,
             commands::data::get_settings,
             commands::data::set_setting,
             commands::data::add_attachment,

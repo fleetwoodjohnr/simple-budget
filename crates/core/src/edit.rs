@@ -694,7 +694,8 @@ pub type Sample = (i64, String, String, i64);
 pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: usize) -> Result<(usize, Vec<Sample>)> {
     let rule = categorize::rules::compile(0, &conditions.to_string(), "{}")?;
     let mut st = conn.prepare(
-        "SELECT t.id, t.description, m.name, t.amount, t.account_id, a.institution, t.kind, t.date, t.category_id
+        "SELECT t.id, t.description, m.name, t.amount, t.account_id, a.institution, t.kind, t.date, t.category_id,
+                (SELECT frequency FROM recurring WHERE merchant_id = t.merchant_id AND status != 'dismissed' LIMIT 1)
          FROM txn t JOIN account a ON a.id = t.account_id LEFT JOIN merchant m ON m.id = t.merchant_id WHERE t.deleted = 0 ORDER BY t.date DESC",
     )?;
     let mut q = st.query([])?;
@@ -702,6 +703,7 @@ pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: us
     while let Some(r) = q.next()? {
         let (desc, merchant, account, inst, kind, date): (String, Option<String>, String, Option<String>, String, String) =
             (r.get(1)?, r.get(2)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?);
+        let recurring: Option<String> = r.get(9)?;
         let ctx = categorize::rules::Ctx {
             description: &desc,
             merchant: merchant.as_deref(),
@@ -711,7 +713,7 @@ pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: us
             kind: &kind,
             date: &date,
             category_id: r.get(8)?,
-            recurring: None,
+            recurring: recurring.as_deref(),
         };
         if rule.matches(&ctx) {
             n += 1;
@@ -793,6 +795,14 @@ pub fn mark_notifications_read(conn: &Connection, ids: Option<&[i64]>) -> Result
         }
     };
     Ok(())
+}
+
+/// A notification raised by the frontend (budget thresholds). `dedupe` makes it fire once.
+pub fn add_notification(conn: &Connection, kind: &str, dedupe: &str, title: &str, body: &str) -> Result<()> {
+    if !matches!(kind, "budget" | "goal" | "forecast") || dedupe.len() > 200 || title.len() > 200 || body.len() > 1000 {
+        return Err(Error::Invalid("That notification isn't allowed.".into()));
+    }
+    crate::recurring::notify(conn, kind, dedupe, title, body)
 }
 
 #[cfg(test)]

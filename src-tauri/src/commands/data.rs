@@ -85,6 +85,7 @@ commands! {
     delete_recurring(id: i64) -> () = |c| edit::delete_recurring(c, id);
     detect_recurring() -> usize = |c| recurring::detect(c, simple_budget_core::today());
     mark_read(ids: Option<Vec<i64>>) -> () = |c| edit::mark_notifications_read(c, ids.as_deref());
+    notify(kind: String, dedupe: String, title: String, body: String) -> () = |c| edit::add_notification(c, &kind, &dedupe, &title, &body);
 }
 
 /// Per-profile preferences the UI stores (`pref.*`). Nothing secret lives under that prefix.

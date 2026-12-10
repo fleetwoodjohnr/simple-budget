@@ -98,6 +98,7 @@ export const api = {
   deleteRecurring: (id: number) => call<void>('delete_recurring', { id }),
   detectRecurring: () => call<number>('detect_recurring'),
   markRead: (ids: Ids | null) => call<void>('mark_read', { ids }),
+  notify: (kind: 'budget' | 'goal' | 'forecast', dedupe: string, title: string, body: string) => call<void>('notify', { kind, dedupe, title, body }),
 
   plaidStatus: () => call<T.PlaidStatus>('plaid_status'),
   plaidSaveKeys: (clientId: string, secret: string) => call<void>('plaid_save_keys', { clientId, secret }),

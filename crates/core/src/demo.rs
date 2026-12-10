@@ -472,6 +472,22 @@ pub fn install(conn: &mut Connection, today: NaiveDate, scale: u32) -> Result<()
     tx.execute("UPDATE account SET balance_source = 'manual', liquid = 0 WHERE provider_id = 'demo-home'", [])?;
     tx.execute("UPDATE account SET liquid = 0 WHERE type IN ('investment', 'loan', 'property')", [])?;
     crate::recurring::detect(&tx, today)?;
+    // A monthly budget in the shape the Budgets page stores (src/lib/budget.ts), started 6 months back
+    // so rollover and averages have history.
+    let line = |key: &str, amount: i64, fixed: bool, rollover: bool| -> Result<serde_json::Value> {
+        let id = crate::db::categories::system_id(&tx, key)?;
+        Ok(serde_json::json!({ "id": key, "target": { "category": id }, "amount": amount, "fixed": fixed, "rollover": rollover }))
+    };
+    let start = (today - Months::new(6)).with_day(1).expect("day 1 exists");
+    let budget = serde_json::json!({
+        "period": "monthly", "start": start.to_string(), "method": "standard", "income": 0, "moves": {}, "alerts": [80, 100], "rejected": [],
+        "lines": [line("groceries", 40_000, false, false)?, line("restaurants", 37_500, false, true)?, line("transportation", 17_500, false, false)?,
+                  line("utilities", 42_500, true, false)?, line("shopping", 70_000, false, true)?],
+    });
+    tx.execute(
+        "INSERT INTO doc(id, kind, name, body, sort, updated_at) VALUES ('demo-budget', 'budget', 'Household', ?1, 0, ?2)",
+        params![budget.to_string(), crate::now_iso()],
+    )?;
     crate::db::set_setting(&tx, "demo.installed", &crate::now_iso())?;
     tx.commit()?;
     Ok(())

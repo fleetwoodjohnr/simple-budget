@@ -68,6 +68,7 @@
     "allow-delete-recurring",
     "allow-detect-recurring",
     "allow-mark-read",
+    "allow-notify",
     "allow-get-settings",
     "allow-set-setting",
     "allow-add-attachment",
