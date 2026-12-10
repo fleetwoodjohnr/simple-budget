@@ -64,12 +64,12 @@ The installers aren't signed with an OS code-signing certificate:
 Instead, every release is signed with the project's minisign key. Check a download before running it:
 
 ```sh
-minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -P <public key below>
+minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -P RWSsP63sUIWAHEiFmvh+kLGP76m7QpseJ77pyDiwj/R6AxauucoG0bsv
 sha256sum --ignore-missing -c SHA256SUMS
 ```
 
-The public key will be published here with the first release. The updater checks the same
-signature before installing anything. Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`), present on
+That's the project's public key (ID `1C808550ECAD3FAC`, also in `src-tauri/updater.pub`). The updater
+checks the same signature before installing anything. Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`), present on
 current desktop distributions.
 
 ## First run
