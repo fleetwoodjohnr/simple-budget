@@ -1,0 +1,45 @@
+[package]
+name = "simple-budget-core"
+description = "Core of Simple Budget: encrypted storage, keys, accounting, Plaid sync, imports."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+secrecy.workspace = true
+# SQLCipher with a vendored OpenSSL: identical encryption on every platform, no system libcrypto needed.
+rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+getrandom = "0.3"
+argon2 = { version = "0.5", features = ["std"] }
+chacha20poly1305 = "0.10"
+base64 = "0.22"
+keyring-core = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process", "fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Pure-Rust D-Bus: no libdbus build dependency.
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
