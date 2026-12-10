@@ -58,7 +58,9 @@ WiX (MSI) needs an all-numeric version, so beta releases ship NSIS only.
 ## Releasing
 
 Releases are built, signed and published by `.github/workflows/release.yml` when a version tag is
-pushed. Nothing is signed on a developer's computer.
+pushed. Nothing is signed on a developer's computer. To check that everything still builds before tagging, run the
+workflow by hand (Actions → Release → Run workflow, or `gh workflow run release.yml`): it builds
+and packages every platform but publishes nothing.
 
 ### One-time setup: the release signing key
 
