@@ -74,7 +74,8 @@ export async function manifest(root, tag, repository, pubkey) {
     }
     if (file !== renamed) await rename(file, renamed)
   }
-  const expected = ['x86_64', 'aarch64'].flatMap((a) => [`linux-${a}-appimage`, `linux-${a}`, `windows-${a}-nsis`, `darwin-${a}-app`]).concat('windows-x86_64-msi')
+  // Betas have no MSI: WiX needs an all-numeric version.
+  const expected = ['x86_64', 'aarch64'].flatMap((a) => [`linux-${a}-appimage`, `linux-${a}`, `windows-${a}-nsis`, `darwin-${a}-app`]).concat(version.includes('-') ? [] : ['windows-x86_64-msi'])
   const missing = expected.filter((k) => !platforms[k])
   if (missing.length) throw new Error(`Incomplete targets, missing: ${missing.join(', ')}`)
   if (dmgs !== 1) throw new Error('Expected one macOS disk image')

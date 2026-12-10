@@ -53,7 +53,12 @@ jobs:
       - run: npm test
       - run: cargo test --workspace --locked
       - run: node scripts/release-config.mjs > release.conf.json
-      - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config release.conf.json -- --locked
+      - name: Build and sign
+        run: |
+          bundles='${{ matrix.bundles }}'
+          # MSI versions must be all numbers, so betas (vX.Y.Z-beta.N) get the NSIS installer only.
+          case "$GITHUB_REF_NAME" in *-*) bundles=${bundles/,msi/} ;; esac
+          npm run tauri build -- --target ${{ matrix.target }} --bundles "$bundles" --config release.conf.json -- --locked
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

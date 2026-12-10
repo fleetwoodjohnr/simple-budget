@@ -122,12 +122,20 @@ function Security() {
           {lockInfo.hasPin ? 'Change…' : 'Set a PIN…'}
         </Btn>
       </Row>
-      {info.biometric && info.keyring && (
+      {info.keyring && (info.biometric || lockInfo.hasBiometric) && (
         <Row
           title={BIO_NAME[info.os] ?? 'Fingerprint or face'}
-          text="Unlock with your fingerprint or face. It’s weaker than the app password: a copy of the database key is kept in your system keychain, so anyone who can use your signed-in account and its keychain could open your data without the password."
+          text={
+            info.biometric
+              ? 'Unlock with your fingerprint or face. It’s weaker than the app password: a copy of the database key is kept in your system keychain, so anyone who can use your signed-in account and its keychain could open your data without the password.'
+              : 'Not available on this computer right now, but its copy of the database key is still in your system keychain. Turn it off to remove the copy.'
+          }
         >
-          <Switch label={`Unlock with ${BIO_NAME[info.os] ?? 'fingerprint or face'}`} checked={lockInfo.hasBiometric} onChange={(on) => api.setBiometric(on).then(() => after(on ? 'Turned on' : 'Turned off'), (e) => toast(errorMessage(e), 'error'))} />
+          {info.biometric ? (
+            <Switch label={`Unlock with ${BIO_NAME[info.os] ?? 'fingerprint or face'}`} checked={lockInfo.hasBiometric} onChange={(on) => api.setBiometric(on).then(() => after(on ? 'Turned on' : 'Turned off'), (e) => toast(errorMessage(e), 'error'))} />
+          ) : (
+            <Btn onClick={() => api.setBiometric(false).then(() => after('Turned off'), (e) => toast(errorMessage(e), 'error'))}>Turn off</Btn>
+          )}
         </Row>
       )}
       <Row title="Recovery code" text="Opens your data if you forget the password or the keychain is reset. Making a new one replaces the old one.">

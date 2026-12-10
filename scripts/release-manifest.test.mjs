@@ -37,7 +37,7 @@ async function release(root, version) {
   }
   for (const [build, names] of Object.entries(builds)) {
     await mkdir(path.join(root, build), { recursive: true })
-    for (const name of names) {
+    for (const name of names.filter((n) => !(version.includes('-') && n.endsWith('.msi')))) {
       const file = path.join(root, build, name)
       await writeFile(file, file)
       await writeFile(`${file}.sig`, signature(Buffer.from(file), version))
@@ -69,7 +69,8 @@ test('feeds cover every platform; beta tags only update the beta feed', async ()
   try {
     await release(beta, '0.3.0-beta.1')
     await manifest(beta, 'v0.3.0-beta.1', 'owner/repo', pub)
-    await access(path.join(beta, 'beta.json'))
+    const betaFeed = JSON.parse(await readFile(path.join(beta, 'beta.json'), 'utf8'))
+    assert.equal(betaFeed.platforms['windows-x86_64-msi'], undefined, 'betas ship no MSI')
     await assert.rejects(access(path.join(beta, 'latest.json')), 'a beta never reaches the stable feed')
   } finally {
     await rm(beta, { recursive: true, force: true })

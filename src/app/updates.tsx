@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { Download } from 'lucide-react'
-import { go, refreshInfo, toast, useApp } from './store'
+import { go, lock, refreshInfo, toast, useApp } from './store'
 import { api, errorMessage } from '../lib/ipc'
 import type { AppConfig, UpdateInfo } from '../lib/types'
 import { dateLabel } from '../lib/finance'
@@ -26,13 +26,18 @@ async function check() {
   }
 }
 
-async function install() {
+export async function install() {
   useUpdate.setState({ phase: 'installing', error: null })
   try {
     await api.updateInstall() // restarts the app when it works
   } catch (e) {
     useUpdate.setState({ phase: 'idle', error: errorMessage(e) })
-    await refreshInfo().catch(() => {}) // the profile was locked before installing
+    // If it failed after the database was closed, clear the window and show the lock screen.
+    await refreshInfo().catch(() => {})
+    if (!useApp.getState().info?.open) {
+      toast(errorMessage(e), 'error')
+      await lock()
+    }
   }
 }
 
