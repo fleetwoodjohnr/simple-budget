@@ -68,7 +68,7 @@ fn amortized_payment(principal: i64, apr_bp: i64, months: i64) -> i64 {
 }
 
 /// Builds the demo batch plus daily balance history `(account provider id, date, balance)`.
-/// `scale` multiplies everyday purchases (1 = a normal household; ~60 gives 100k transactions).
+/// `scale` multiplies everyday purchases (1 = a normal household; 120 gives about 100k transactions).
 pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<(String, NaiveDate, i64)>) {
     let start = today.checked_sub_months(Months::new(months)).unwrap_or(today);
     let mut g = Gen { rng: Rng(0x005E_EDB0_D6E7), txns: Vec::new(), n: 0 };
@@ -568,5 +568,78 @@ mod tests {
         assert!((0..800_000).contains(&card), "the card is paid in full each month, so it owes about one statement: {card}");
         let checking: i64 = conn.query_row("SELECT balance_current FROM account WHERE provider_id = 'demo-chk'", [], |r| r.get(0)).unwrap();
         assert!(checking > 0, "checking stays positive: {checking}");
+    }
+
+    /// Timings at ~100k transactions. Run: `cargo test --release -p simple-budget-core perf_100k -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn perf_100k() {
+        use std::time::Instant;
+        let (dir, mut conn) = crate::db::test_db();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let t = Instant::now();
+        install(&mut conn, today, 120).unwrap();
+        let install_ms = t.elapsed().as_millis();
+        let n: i64 = conn.query_row("SELECT count(*) FROM txn", [], |r| r.get(0)).unwrap();
+        let mut report =
+            vec![format!("transactions: {n}"), format!("install (generate, ingest, transfers, recurring, snapshots): {install_ms} ms")];
+        let mut time = |label: &str, f: &mut dyn FnMut() -> String| {
+            let t = Instant::now();
+            let extra = f();
+            report.push(format!("{label}: {} ms {extra}", t.elapsed().as_millis()));
+        };
+        time("recurring::detect", &mut || {
+            crate::recurring::detect(&conn, today).unwrap();
+            String::new()
+        });
+        let mut facts = None;
+        time("views::facts (query)", &mut || {
+            facts = Some(crate::views::facts(&conn).unwrap());
+            String::new()
+        });
+        time("facts → JSON (IPC payload)", &mut || {
+            format!("({} MB)", serde_json::to_vec(facts.as_ref().unwrap()).unwrap().len() / 1_000_000)
+        });
+        time("views::balances", &mut || format!("({} rows)", crate::views::balances(&conn).unwrap().date.len()));
+        time("views::merchants", &mut || format!("({} merchants)", crate::views::merchants(&conn).unwrap().len()));
+        let q = |f: &dyn Fn(&mut crate::views::TxnQuery)| {
+            let mut q = crate::views::TxnQuery { limit: 100, desc: true, ..Default::default() };
+            f(&mut q);
+            q
+        };
+        time("transactions page (newest 100)", &mut || format!("(of {})", crate::views::transactions(&conn, &q(&|_| {})).unwrap().total));
+        time("transactions search 'coffee'", &mut || {
+            format!("({} matches)", crate::views::transactions(&conn, &q(&|q| q.search = Some("coffee".into()))).unwrap().total)
+        });
+        time("transactions sorted by amount", &mut || {
+            crate::views::transactions(&conn, &q(&|q| q.sort = Some("amount".into()))).unwrap();
+            String::new()
+        });
+        time("transactions review queue", &mut || {
+            format!("({})", crate::views::transactions(&conn, &q(&|q| q.review = Some("any".into()))).unwrap().total)
+        });
+        let id: i64 = conn.query_row("SELECT id FROM txn WHERE description LIKE '%STARBUCKS%' LIMIT 1", [], |r| r.get(0)).unwrap();
+        let cat = crate::db::categories::system_id(&conn, "restaurants").unwrap();
+        time("set_category (one transaction)", &mut || {
+            format!("({} changed)", crate::edit::set_category(&conn, &[id], cat, crate::edit::Scope::This).unwrap())
+        });
+        time("set_category (all of a merchant, retroactive)", &mut || {
+            format!("({} changed)", crate::edit::set_category(&conn, &[id], cat, crate::edit::Scope::Retroactive).unwrap())
+        });
+        time("export all transactions (CSV)", &mut || {
+            let t = crate::export::transactions(&conn, &Default::default()).unwrap();
+            format!("({} MB)", crate::export::write(&t, crate::export::ExportFormat::Csv).unwrap().len() / 1_000_000)
+        });
+        time("export all transactions (XLSX)", &mut || {
+            let t = crate::export::transactions(&conn, &Default::default()).unwrap();
+            format!("({} MB)", crate::export::write(&t, crate::export::ExportFormat::Xlsx).unwrap().len() / 1_000_000)
+        });
+        let file = dir.path().join("perf.sbbackup");
+        time("encrypted backup", &mut || {
+            crate::backup::create(&conn, crate::Profile::Demo, &file, &secrecy::SecretString::from("perf password"), false).unwrap();
+            format!("({} MB)", std::fs::metadata(&file).unwrap().len() / 1_000_000)
+        });
+        println!("\n{}", report.join("\n"));
+        assert!(n > 90_000, "{n}");
     }
 }

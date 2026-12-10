@@ -105,7 +105,11 @@ pub struct MerchantView {
 
 pub fn merchants(conn: &Connection) -> Result<Vec<MerchantView>> {
     let mut st = conn.prepare(
-        "SELECT m.id, m.name, m.category_id, (SELECT count(*) FROM txn t WHERE t.merchant_id = m.id AND t.deleted = 0) FROM merchant m ORDER BY m.name",
+        // One sequential pass over txn. Going through the merchant index instead looks up every row to
+        // check `deleted`, decrypting pages over and over (~1 s at 100k transactions).
+        "SELECT m.id, m.name, m.category_id, COALESCE(c.n, 0) FROM merchant m
+         LEFT JOIN (SELECT merchant_id, count(*) AS n FROM txn NOT INDEXED WHERE deleted = 0 GROUP BY merchant_id) c ON c.merchant_id = m.id
+         ORDER BY m.name",
     )?;
     let rows = st.query_map([], |r| Ok(MerchantView { id: r.get(0)?, name: r.get(1)?, category_id: r.get(2)?, count: r.get(3)? }))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

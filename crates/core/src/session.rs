@@ -49,7 +49,9 @@ pub fn create(
     let (key, code) = store.create(password)?;
     let mut conn = db::open(&dir, &key)?;
     if profile == Profile::Demo {
-        crate::demo::install(&mut conn, crate::today(), 1)?;
+        // A larger demo for performance checks (120 ≈ 100k transactions). It only sizes made-up data.
+        let scale = std::env::var("SIMPLE_BUDGET_DEMO_SCALE").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).clamp(1, 200);
+        crate::demo::install(&mut conn, crate::today(), scale)?;
     }
     Ok((Session { profile, conn, key, import: None }, code))
 }

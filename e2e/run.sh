@@ -3,24 +3,31 @@
 # and a private D-Bus session (so no system keychain: the app must require a password, and the
 # test never touches your real keychain or data).
 #   e2e/run.sh
+#   E2E_PERF=1 e2e/run.sh    timings on an optimized build with a ~100k-transaction demo (e2e/perf.py)
 # Needs: tauri-driver (cargo install tauri-driver), WebKitWebDriver, Xvfb, dbus-run-session, python3, `npm ci`.
 set -eu
 cd "$(dirname "$0")/.."
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 fix=$(mktemp -d "${TMPDIR:-/tmp}/simple-budget-e2e.XXXXXX")
 mkdir -p "$fix/home" "$fix/saved"
-npx tauri build --debug --no-bundle >/dev/null
+if [ -n "${E2E_PERF:-}" ]; then
+  npx tauri build --no-bundle >/dev/null
+  app=target/release/simple-budget script=${E2E_SCRIPT:-e2e/perf.py} scale=120
+else
+  npx tauri build --debug --no-bundle >/dev/null
+  app=target/debug/simple-budget script=e2e/smoke.py scale=1
+fi
 Xvfb -displayfd 3 -screen 0 1400x1000x24 -nolisten tcp 3> "$fix/display" 2>/dev/null &
 xvfb=$!
 driver=
 trap '[ -z "$driver" ] || kill -TERM "-$driver" || true; kill "$xvfb" || true' EXIT
 while [ ! -s "$fix/display" ]; do sleep 0.2; done
-env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$fix/display")" HOME="$fix/home" SIMPLE_BUDGET_HOME="$fix/home/sb" SIMPLE_BUDGET_E2E_PICK="$PWD/e2e/bank.csv" SIMPLE_BUDGET_E2E_SAVE="$fix/saved" GDK_BACKEND=x11 \
+env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$fix/display")" HOME="$fix/home" SIMPLE_BUDGET_HOME="$fix/home/sb" SIMPLE_BUDGET_E2E_PICK="$PWD/e2e/bank.csv" SIMPLE_BUDGET_E2E_SAVE="$fix/saved" SIMPLE_BUDGET_DEMO_SCALE="$scale" GDK_BACKEND=x11 \
   WEBKIT_DISABLE_COMPOSITING_MODE=1 setsid dbus-run-session -- tauri-driver --port 4444 > "$fix/driver.log" 2>&1 &
 driver=$!
 sleep 3
 status=0
-python3 e2e/smoke.py target/debug/simple-budget "$fix/shots" "$fix/saved" || status=$?
+python3 "$script" "$app" "$fix/shots" "$fix/saved" || status=$?
 if [ "$status" -ne 0 ]; then
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true

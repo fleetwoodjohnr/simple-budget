@@ -165,8 +165,9 @@ function Nav() {
 export function Shell() {
   const page = useApp((s) => s.page)
   const View = PAGE_VIEWS[page]
+  const version = useApp((s) => s.data?.version)
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-version={version}>
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Nav />

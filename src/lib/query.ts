@@ -164,6 +164,9 @@ function table(s: Source, c: Ctx): Value[][] {
   return rows
 }
 
+/** A group's key as a string. */
+const keyOf = (key: Value[]) => JSON.stringify(key)
+
 function aggregate(agg: Agg, vals: Value[], dates?: Value[]): Value {
   if (agg === 'count') return vals.filter((v) => v !== null).length
   if (agg === 'countd') return new Set(vals.filter((v) => v !== null)).size
@@ -284,13 +287,17 @@ export function run(q: Query, c: Ctx, calcs: CalcDef[] = []): Result {
   /** Groups the rows (dates moved forward by `o` × k, to line up with the current period). */
   const group = (list: Value[][], o: Offset | null, k: number) => {
     const g = new Map<string, { key: Value[]; rows: Value[][] }>()
+    // Dates repeat across rows: shift and truncate each distinct one once.
+    const dates = grains.map(() => new Map<string, string>())
     for (const r of list) {
       const key = dimIdx.map((i, j) => {
-        let v = r[i]
-        if (grains[j] && typeof v === 'string') v = truncate(o ? shift(v, o, -k) : v, grains[j])
-        return v
+        const v = r[i]
+        if (!grains[j] || typeof v !== 'string') return v
+        let d = dates[j].get(v)
+        if (d === undefined) dates[j].set(v, (d = truncate(o ? shift(v, o, -k) : v, grains[j])))
+        return d
       })
-      const s = JSON.stringify(key)
+      const s = keyOf(key)
       let e = g.get(s)
       if (!e) g.set(s, (e = { key, rows: [] }))
       e.rows.push(r)
@@ -374,12 +381,12 @@ export function run(q: Query, c: Ctx, calcs: CalcDef[] = []): Result {
     }
     const label = COMPARES.find((x) => x.id === q.compare)!.label.replace(/ starting on…$/, '')
     measures.forEach((_, j) => cols.push({ ...cols[dims.length + j], label: `${cols[dims.length + j].label} (${q.compare === 'average' ? 'average' : label.toLowerCase()})`, of: dims.length + j }))
-    const keyOf = (r: Value[]) => JSON.stringify(r.slice(0, dims.length))
-    const seen = new Set(out.map(keyOf))
+    const rowKey = (r: Value[]) => keyOf(r.slice(0, dims.length))
+    const seen = new Set(out.map(rowKey))
     // Groups only in the comparison period still appear, with nothing in the current one.
     for (const [s, e] of sums) if (!seen.has(s)) out.push([...e.key, ...measures.map(() => null)])
     out = out.map((r) => {
-      const e = sums.get(keyOf(r))
+      const e = sums.get(rowKey(r))
       return [...r, ...measures.map((_, j) => (e && e.v[j] !== null ? (ks.length > 1 ? (e.v[j] as number) / ks.length : e.v[j]) : null))]
     })
   }

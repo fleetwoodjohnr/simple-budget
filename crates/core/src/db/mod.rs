@@ -41,6 +41,7 @@ pub fn open(profile_dir: &Path, key: &DbKey) -> Result<Connection> {
          PRAGMA foreign_keys = ON;
          PRAGMA secure_delete = ON;
          PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -32000; -- 32 MB of decrypted pages: fewer re-decrypts on full scans
          PRAGMA busy_timeout = 5000;",
     )?;
     for suffix in ["", "-wal", "-shm"] {

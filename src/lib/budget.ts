@@ -148,15 +148,44 @@ export function resolver(lines: Line[], categories: Pick<Category, 'id' | 'paren
 
 export const OTHER = ''
 
-/** Spending per line in each period (`periods` ascending and adjacent); unmatched spending under OTHER. */
+// Results per (facts, lines, categories, period). Every reload brings new facts arrays, so nothing goes stale.
+const memo = new WeakMap<Facts, WeakMap<Line[], WeakMap<object, Map<string, Map<string, number>>>>>()
+const sortedFacts = new WeakMap<Facts, boolean>()
+
+/** Spending per line in each period (`periods` ascending, not overlapping); unmatched spending under OTHER. */
 export function actuals(f: Facts, lines: Line[], categories: Pick<Category, 'id' | 'parentId'>[], periods: Period[]): Map<string, number>[] {
+  let a = memo.get(f)
+  if (!a) memo.set(f, (a = new WeakMap()))
+  let b = a.get(lines)
+  if (!b) a.set(lines, (b = new WeakMap()))
+  let cache = b.get(categories)
+  if (!cache) b.set(categories, (cache = new Map()))
+  const key = (p: Period) => `${p.start}|${p.end}`
+  const todo = periods.filter((p) => !cache.has(key(p)))
+  if (todo.length) scan(f, lines, categories, todo).forEach((m, k) => cache.set(key(todo[k]), m))
+  return periods.map((p) => cache.get(key(p))!)
+}
+
+function scan(f: Facts, lines: Line[], categories: Pick<Category, 'id' | 'parentId'>[], periods: Period[]): Map<string, number>[] {
   const out = periods.map(() => new Map<string, number>())
-  if (!periods.length) return out
   const which = resolver(lines, categories)
   const from = periods[0].start
   const to = periods[periods.length - 1].end
-  for (let i = 0; i < f.date.length; i++) {
+  // Facts come from the backend sorted by date: start at the first row in range and stop after the last.
+  let sorted = sortedFacts.get(f)
+  if (sorted === undefined) sortedFacts.set(f, (sorted = f.date.every((d, i) => i === 0 || f.date[i - 1] <= d)))
+  let i0 = 0
+  if (sorted) {
+    let hi = f.date.length
+    while (i0 < hi) {
+      const mid = (i0 + hi) >> 1
+      if (f.date[mid] < from) i0 = mid + 1
+      else hi = mid
+    }
+  }
+  for (let i = i0; i < f.date.length; i++) {
     const d = f.date[i]
+    if (sorted && d > to) break
     if (d < from || d > to || f.flags[i] & EXCLUDED || !SPENDING_KINDS.has(f.kind[i])) continue
     let lo = 0
     let hi = periods.length - 1
