@@ -196,7 +196,7 @@ spending), computed per split line, with excluded transactions left out.
 
 - A series is detected from at least three payments to the same merchant at a steady interval (two for yearly and twice-yearly ones), weekly to annual, with similar amounts. Detection runs after every sync and file import. You confirm, edit or dismiss each one; dismissed series are left out everywhere.
 - **Per month / per year**: the series' typical amount × how often it happens (weekly = 52/12 a month, every two weeks = 26/12, twice a month = 2, quarterly = 1/3, and so on).
-- **Average**: the mean of the last 12 payments. A **price change** is a payment more than 2% away from the one before it.
+- **Average**: the mean of the last 12 payments. A **price change** is a new amount more than 2% away from the previous price that the next payment confirms (or the latest payment), so a one-off variation in a bill isn't one.
 - **Next date**: the last payment plus one interval; monthly series keep their day of the month (Jan 31 → Feb 28 → Mar 31).
 - A notification is raised when a confirmed bill or subscription is due within three days. Simple Budget never pays, changes or cancels anything.
 
@@ -207,7 +207,7 @@ All figures are projections, labelled as such.
 - **Start**: the balances of accounts marked as cash (checking and savings by default), as of their last update.
 - **Recurring**: every series that isn't dismissed repeats on its schedule at its typical amount. Transfers between your own accounts are left out (they don't change your cash in total).
 - **Card balances** already owed are paid in full on the card's next due date (or in 14 days when unknown).
-- **Everyday spending** is spread evenly across the days: by default your average monthly spending over the last three full months, minus the bills and subscriptions already counted above. You can use your budget's flexible lines, or your own figure, instead. The daily amount is `monthly × 12 ÷ 365.25`, rounded so the days add up to the exact total.
+- **Everyday spending** is spread evenly across the days: by default your average monthly spending over the last three full months, leaving out the payments of the recurring series counted above (matched payment by payment). You can use your budget's flexible lines, or your own figure, instead. The daily amount is `monthly × 12 ÷ 365.25`, rounded so the days add up to the exact total.
 - **Planned** transactions and **what-ifs** (income up or down by a percentage, a changed or stopped series, an added amount, a debt paid off early) apply only to the projection and are compared against the baseline.
 - A **shortfall** is any day the projected cash falls below zero. Interest, investment returns and taxes aren't projected.
 

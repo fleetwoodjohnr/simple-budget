@@ -148,13 +148,8 @@ pub fn detect(conn: &Connection, today: NaiveDate) -> Result<usize> {
         };
         // Fixed charges are tracked at their latest price (so an increase shows at once); variable bills by their median.
         let amount = if matches!(kind, "subscription" | "loan" | "income") { last_amount } else { med };
-        // Price history: each change of more than 1% from the previous payment.
-        let mut history: Vec<(String, i64)> = Vec::new();
-        for h in &hits {
-            if history.last().is_none_or(|(_, a)| (h.amount - a).abs() * 100 > a.abs()) {
-                history.push((h.date.to_string(), h.amount));
-            }
-        }
+        // Every payment (the latest 60); averages and price changes are worked out from them.
+        let history: Vec<(String, i64)> = hits.iter().skip(hits.len().saturating_sub(60)).map(|h| (h.date.to_string(), h.amount)).collect();
         let next = next_after(last, freq);
         let name: String = conn.query_row("SELECT name FROM merchant WHERE id = ?1", [merchant_id], |r| r.get(0))?;
         let account = hits.last().map(|h| h.account.clone());

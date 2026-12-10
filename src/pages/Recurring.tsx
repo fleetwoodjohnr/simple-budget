@@ -122,7 +122,7 @@ function RecurringPage({ subs }: { subs: boolean }) {
                 <tbody>
                   {shown.map((r) => {
                     const change = priceChanges(r).at(-1)
-                    const recent = change && change.date >= addDays(today, -120) && change.to > change.from
+                    const recent = (r.kind === 'subscription' || r.kind === 'loan') && change && change.date >= addDays(today, -120) && change.to > change.from
                     return (
                       <tr key={r.id} className="cursor-pointer border-b border-border last:border-0 hover:bg-hover" onClick={() => setEdit(r)}>
                         <td className="max-w-[260px] px-4 py-2">

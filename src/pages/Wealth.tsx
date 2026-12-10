@@ -14,6 +14,7 @@ import { Btn, Segmented, cx } from '../ui'
 import { Card, Empty, Kpi, Page } from '../ui/page'
 import { AddAccount, EditBalance } from './Accounts'
 import { lineOpt } from './Debt'
+import { investmentChange, investmentHistory, invFlow } from '../lib/invest'
 
 /** Month ends from `months` ago to today (today standing in for this month's end). */
 function monthEnds(today: string, months: number): string[] {
@@ -154,8 +155,8 @@ const kindName = (k: string | null) => KIND_NAME[k ?? 'other'] ?? k ?? 'Other'
 /** Plaid investment transaction types, in words; money moving in or out is told apart from trades. */
 function txnLabel(t: InvTxn): { label: string; flow: 'in' | 'out' | null } {
   const sub = t.subtype ?? ''
-  if (['contribution', 'deposit'].includes(sub)) return { label: 'Contribution', flow: 'in' }
-  if (['withdrawal', 'distribution'].includes(sub)) return { label: 'Withdrawal', flow: 'out' }
+  const flow = invFlow(t)
+  if (flow) return { label: flow === 'in' ? 'Contribution' : 'Withdrawal', flow }
   if (sub === 'dividend' || sub === 'qualified dividend' || sub === 'non-qualified dividend') return { label: 'Dividend', flow: null }
   if (sub === 'interest') return { label: 'Interest', flow: null }
   if (t.kind === 'fee' || sub.includes('fee')) return { label: 'Fee', flow: null }
@@ -172,27 +173,13 @@ export function Investments() {
   const recent = data.invTxns.filter((t) => t.date > yearAgo)
   const contributed = recent.reduce((s, t) => s + (txnLabel(t).flow === 'in' ? Math.abs(t.amount) : 0), 0)
   const withdrawn = recent.reduce((s, t) => s + (txnLabel(t).flow === 'out' ? Math.abs(t.amount) : 0), 0)
-  const then = netWorthSeries(data.balances, accounts, [yearAgo])[0].assets
-  const other = then ? total - then - (contributed - withdrawn) : null
+  const change = investmentChange(data.balances, accounts, data.invTxns, yearAgo)
   const withBasis = data.holdings.filter((h) => h.value !== null && h.costBasis !== null)
   const gain = withBasis.reduce((s, h) => s + h.value! - h.costBasis!, 0)
 
   const history = useMemo(() => {
-    const dates = monthEnds(today, 24)
-    const values = netWorthSeries(data.balances, accounts, dates)
-    // Net money put in since the start of the chart, on top of the starting value.
-    let put = values[0]?.assets ?? 0
-    const flows = [...data.invTxns].sort((a, b) => a.date.localeCompare(b.date))
-    let k = 0
-    while (k < flows.length && flows[k].date <= dates[0]) k++
-    const putIn = dates.map((d) => {
-      for (; k < flows.length && flows[k].date <= d; k++) {
-        const f = txnLabel(flows[k]).flow
-        if (f) put += f === 'in' ? Math.abs(flows[k].amount) : -Math.abs(flows[k].amount)
-      }
-      return [d, put] as [string, number]
-    })
-    return lineOpt([{ name: 'Value', data: values.map((v) => [v.date, v.assets]) }, { name: 'What you put in (net)', data: putIn, dashed: true }], '')
+    const h = investmentHistory(data.balances, accounts, data.invTxns, monthEnds(today, 24))
+    return lineOpt([{ name: 'Value', data: h.map((p) => [p.date, p.value]) }, { name: 'What you put in (net)', data: h.map((p) => [p.date, p.putIn]), dashed: true }], '')
   }, [data.version, dark])
 
   const allocation = useMemo(() => {
@@ -232,7 +219,11 @@ export function Investments() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Total value" value={formatMoney(total)} detail={`${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}, ${accounts.filter((a) => RETIREMENT.test(a.subtype ?? '') || RETIREMENT.test(a.name)).length} for retirement`} />
         <Kpi label="Put in, last 12 months" value={formatMoney(contributed - withdrawn, { sign: 'always' })} detail={`${formatMoney(contributed)} contributed · ${formatMoney(withdrawn)} withdrawn`} />
-        <Kpi label="Market change and income, last 12 months" value={other === null ? 'Not available' : formatMoney(other, { sign: 'always' })} detail={other === null ? 'Needs a balance from a year ago' : 'Change in value minus what you put in. Not a rate of return.'} />
+        <Kpi
+          label="Market change and income, last 12 months"
+          value={change.counted ? formatMoney(change.other, { sign: 'always' }) : 'Not available'}
+          detail={!change.counted ? 'Needs balances from a year ago' : `Change in value minus what you put in${change.counted < change.of ? `, for ${change.counted} of ${change.of} accounts with a year of history` : ''}. Not a rate of return.`}
+        />
         <Kpi label="Unrealized gain" value={withBasis.length ? formatMoney(gain, { sign: 'always' }) : 'Not available'} detail={withBasis.length ? `On ${withBasis.length} of ${data.holdings.length} holdings with a cost basis` : 'Your brokerage didn’t report cost basis'} />
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-[1fr_420px]">

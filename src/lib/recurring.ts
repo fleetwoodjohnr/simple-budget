@@ -37,10 +37,15 @@ export function average(r: Pick<Recurring, 'amount' | 'history'>): number {
 /** Where the charge changed by more than 2% from the payment before. */
 export function priceChanges(r: Pick<Recurring, 'history'>): { date: string; from: number; to: number }[] {
   const out = []
-  for (let i = 1; i < r.history.length; i++) {
-    const [date, a] = r.history[i]
-    const before = Math.abs(r.history[i - 1][1])
-    if (before && Math.abs(Math.abs(a) - before) * 100 > before * 2) out.push({ date, from: before, to: Math.abs(a) })
+  const amt = r.history.map(([, a]) => Math.abs(a))
+  const near = (a: number, b: number) => Math.abs(a - b) * 100 <= b * 2
+  let price = amt[0]
+  for (let i = 1; i < amt.length; i++) {
+    // A new price counts once the next payment confirms it (or it's the latest), so one-off variations don't.
+    if (price && !near(amt[i], price) && (i === amt.length - 1 || near(amt[i + 1], amt[i]))) {
+      out.push({ date: r.history[i][0], from: price, to: amt[i] })
+      price = amt[i]
+    }
   }
   return out
 }

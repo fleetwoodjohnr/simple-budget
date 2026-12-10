@@ -10,7 +10,7 @@ import { set, toast, useApp, type Data } from '../app/store'
 import * as B from '../lib/budget'
 import { esc, theme } from '../lib/charts'
 import { type Adjustment, type Event, type Forecast, type Planned, type Scenario, everydaySpending, forecast, parsePlanned, parseScenario, rollup } from '../lib/forecast'
-import { addDays, addMonths, byMonth, dateLabel, isLiability, monthLabel, monthStart, today as todayFn } from '../lib/finance'
+import { addDays, addMonths, dateLabel, isLiability, monthLabel, monthStart, today as todayFn } from '../lib/finance'
 import { api, errorMessage } from '../lib/ipc'
 import { formatCompact, formatMoney, parseMoney, toDecimal } from '../lib/money'
 import { FREQ_LABEL } from '../lib/recurring'
@@ -22,11 +22,9 @@ import { Card, Kpi, Page } from '../ui/page'
 type Basis = 'history' | 'budget' | 'custom'
 type Doc<T> = { id: string; name: string; value: T }
 
-/** Average monthly spending over the last three full months. */
-export function averageSpending(d: Data, today: string) {
-  const from = addMonths(monthStart(today), -3)
-  const months = byMonth(d.facts, from, addDays(monthStart(today), -1))
-  return months.length ? Math.round(months.reduce((s, m) => s + m.spending, 0) / months.length) : 0
+/** Everyday spending per month over the last three full months, bills and subscriptions left out. */
+export function historySpending(d: Data, today: string) {
+  return everydaySpending(d.facts, addMonths(monthStart(today), -3), addDays(monthStart(today), -1), d.recurring)
 }
 
 async function loadBudgetMonthly(today: string): Promise<number | null> {
@@ -64,7 +62,7 @@ export function CashFlow() {
     void loadBudgetMonthly(today).then(setBudgetMonthly)
   }, [data.version])
 
-  const history = useMemo(() => everydaySpending(averageSpending(data, today), data.recurring), [data.version])
+  const history = useMemo(() => historySpending(data, today), [data.version])
   const spendingPerMonth = basis === 'budget' && budgetMonthly !== null ? budgetMonthly : basis === 'custom' ? Math.abs(parseMoney(custom) ?? history) : history
   const input = { today, days: horizon, accounts: data.accounts, recurring: data.recurring, debtTerms: data.debtTerms, spendingPerMonth, planned: planned.map((p) => p.value) }
   const base = useMemo(() => forecast(input), [data.version, horizon, spendingPerMonth, planned])
@@ -600,7 +598,7 @@ export function useForecastAlerts() {
     void (async () => {
       const today = todayFn()
       const planned = (await api.getDocs<unknown>('planned')).flatMap((x) => parsePlanned(x.id, x.name, x.body) ?? [])
-      const f = forecast({ today, days: 30, accounts: d.accounts, recurring: d.recurring, debtTerms: d.debtTerms, spendingPerMonth: everydaySpending(averageSpending(d, today), d.recurring), planned })
+      const f = forecast({ today, days: 30, accounts: d.accounts, recurring: d.recurring, debtTerms: d.debtTerms, spendingPerMonth: historySpending(d, today), planned })
       const s = f.shortfalls[0]
       if (!s) return
       await api.notify('forecast', `shortfall:${s.date.slice(0, 7)}`, `Cash could run short around ${dateLabel(s.date, true)}`, `The forecast shows ${formatMoney(s.balance)} on ${dateLabel(s.date, true)}. It’s a projection from your recurring bills and usual spending; see Cash Flow.`)

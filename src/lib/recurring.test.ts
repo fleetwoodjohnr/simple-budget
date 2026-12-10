@@ -16,5 +16,8 @@ describe('recurring', () => {
     const r = { amount: -1799, history: [['2026-01-05', -1549], ['2026-02-05', -1549], ['2026-03-05', -1799], ['2026-04-05', -1800]] as [string, number][] }
     expect(average(r)).toBe(1674)
     expect(priceChanges(r)).toEqual([{ date: '2026-03-05', from: 1549, to: 1799 }])
+    // A variable bill: one high month isn't a price change; a new level that holds is.
+    const bill = { history: [['2026-01-01', -10_000], ['2026-02-01', -13_000], ['2026-03-01', -10_100], ['2026-04-01', -12_000], ['2026-05-01', -12_100]] as [string, number][] }
+    expect(priceChanges(bill)).toEqual([{ date: '2026-04-01', from: 10_000, to: 12_000 }])
   })
 })

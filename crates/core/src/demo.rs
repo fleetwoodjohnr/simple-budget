@@ -335,6 +335,16 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
         }
         if day.weekday() == Weekday::Fri && (day - start).num_days() % 14 < 7 {
             k401 += 60_000.0; // payroll deferral + match, not visible in checking
+            inv_txns.push(IngestInvTxn {
+                provider_id: format!("demo-inv-{day}-k"),
+                account_provider_id: "demo-401k".into(),
+                date: day.to_string(),
+                name: "Payroll contribution".into(),
+                kind: "cash".into(),
+                subtype: Some("contribution".into()),
+                amount: 60_000,
+                ..Default::default()
+            });
         }
         history.push(("demo-brk".into(), day, brokerage.round() as i64));
         history.push(("demo-401k".into(), day, k401.round() as i64));

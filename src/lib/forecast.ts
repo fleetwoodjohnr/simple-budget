@@ -9,9 +9,9 @@
 // a card is treated as cash leaving when it's spent; statement timing isn't modelled. Everything here is
 // a projection, never a record: nothing is written to your transactions.
 
-import { addDays, isLiability, netWorth } from './finance'
-import { occurrences, perMonth } from './recurring'
-import type { Account, DebtTerms, Frequency, Recurring } from './types'
+import { SPENDING_KINDS, addDays, isLiability, netWorth, rows } from './finance'
+import { occurrences } from './recurring'
+import type { Account, DebtTerms, Facts, Frequency, Recurring } from './types'
 
 export interface Planned {
   id: string
@@ -72,10 +72,18 @@ export interface Forecast {
 
 const RKIND: Record<Recurring['kind'], EventKind> = { income: 'income', bill: 'bill', subscription: 'subscription', loan: 'loan', other: 'other', transfer: 'other' }
 
-/** Everyday spending per month from history: the average minus what recurring bills and subscriptions already cover. */
-export function everydaySpending(averageSpendingPerMonth: number, recurring: Recurring[]): number {
-  const covered = recurring.filter((r) => r.status !== 'dismissed' && r.amount < 0 && (r.kind === 'bill' || r.kind === 'subscription')).reduce((s, r) => s + perMonth(r), 0)
-  return Math.max(0, averageSpendingPerMonth - covered)
+/**
+ * Everyday spending per month: average spending over the whole months from `from` to `to`, leaving out the
+ * payments of recurring series the forecast adds on their own schedule (matched by merchant, date and
+ * amount), so nothing counts twice. Series payments that weren't spending aren't in the average to begin with.
+ */
+export function everydaySpending(f: Facts, from: string, to: string, recurring: Recurring[]): number {
+  const own = new Set<string>()
+  for (const r of recurring) if (r.status !== 'dismissed' && r.kind !== 'transfer' && r.amount < 0) for (const [d, a] of r.history) own.add(`${r.merchantId}|${d}|${Math.abs(a)}`)
+  let spent = 0
+  for (const i of rows(f, { from, to })) if (SPENDING_KINDS.has(f.kind[i]) && !own.has(`${f.merchant[i]}|${f.date[i]}|${Math.abs(f.amount[i])}`)) spent -= f.amount[i]
+  const months = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1
+  return Math.max(0, Math.round(spent / months))
 }
 
 export function forecast(input: ForecastInput, scenario?: Scenario | null): Forecast {

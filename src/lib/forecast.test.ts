@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { everydaySpending, forecast, parseScenario, rollup, type ForecastInput } from './forecast'
-import type { Account, Recurring } from './types'
+import type { Account, Facts, Recurring } from './types'
 
 const acct = (id: string, kind: Account['kind'], balance: number, liquid = kind === 'depository'): Account =>
   ({ id, itemId: null, source: 'manual', name: id, officialName: null, mask: null, institution: null, kind, subtype: null, currency: 'USD', balanceCurrent: balance, balanceAvailable: null, creditLimit: null, balanceAsOf: null, balanceSource: 'manual', liquid, closed: false }) as Account
@@ -54,7 +54,10 @@ describe('forecast', () => {
   })
 
   it('everyday spending excludes bills already counted; weeks and months add up', () => {
-    expect(everydaySpending(200_000, base.recurring)).toBe(200_000 - 150_000 - 1_500)
+    // Three months: rent (a series payment) twice, a streaming charge once, groceries; the series ones are left out.
+    const history = [{ ...base.recurring[1], merchantId: 7, history: [['2026-01-03', -150_000], ['2026-02-03', -150_000]] as [string, number][] }, { ...base.recurring[2], merchantId: 8, history: [['2026-01-10', -1_500]] as [string, number][] }]
+    const facts = { txn: [1, 2, 3, 4, 5], date: ['2026-01-03', '2026-02-03', '2026-01-10', '2026-02-11', '2026-03-20'], account: ['chk', 'chk', 'card', 'card', 'card'], merchant: [7, 7, 8, 9, 9], category: [null, null, null, null, null], amount: [-150_000, -150_000, -1_500, -30_000, -60_000], kind: ['expense', 'expense', 'expense', 'expense', 'expense'], flags: [0, 0, 0, 0, 0], tags: ['', '', '', '', ''] } as Facts
+    expect(everydaySpending(facts, '2026-01-01', '2026-03-31', history)).toBe(30_000)
     const f = forecast(base)
     const months = rollup(f.days, 'month')
     expect(months.map((m) => m.start)).toEqual(['2026-02-01', '2026-03-01'])
