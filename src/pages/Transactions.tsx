@@ -320,6 +320,11 @@ function BulkBar({ ids, clear }: { ids: number[]; clear: () => void }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft/50 px-3 py-2 text-[13px]">
       <span className="mr-1 font-medium">{n} selected</span>
+      {n === 2 && (
+        <Btn size="sm" onClick={() => mutate(() => api.linkTransfer(ids[0], ids[1]), 'Matched as a transfer').then(clear)}>
+          Match as a transfer
+        </Btn>
+      )}
       <div className="w-[190px]">
         <CategorySelect label="Set category" none="Set category…" value={null} onChange={(c) => c !== null && mutate(() => api.setCategory(ids, c, 'this'), done('Category set')).then(clear)} />
       </div>

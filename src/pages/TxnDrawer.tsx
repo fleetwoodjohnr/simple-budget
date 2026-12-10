@@ -70,6 +70,14 @@ export function TxnDrawer({ row: r, close }: { row: TxnRow; close: () => void })
         </div>
       )}
 
+      {r.transferStatus === 'confirmed' && (
+        <Section title="Transfer">
+          <p className="mb-2 text-[12.5px] text-text-2">Money moving between two of your accounts, so it isn’t spending or income.</p>
+          <Btn size="sm" onClick={() => mutate(() => api.decideTransfer(r.id, false), 'Separated; it counts on its own now')}>
+            Not a transfer
+          </Btn>
+        </Section>
+      )}
       {r.transferStatus === 'suggested' && (
         <Section title="Transfer">
           <p className="mb-2 text-[12.5px] text-text-2">Matched with the opposite amount in another of your accounts. Transfers don’t count as spending or income.</p>
