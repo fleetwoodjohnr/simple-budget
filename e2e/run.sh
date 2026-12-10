@@ -5,6 +5,7 @@
 #   e2e/run.sh
 #   E2E_APP=path/to/simple-budget e2e/run.sh    test a binary that's already built
 #   E2E_PERF=1 e2e/run.sh    timings on an optimized build with a ~100k-transaction demo (e2e/perf.py)
+#   E2E_X11_SHOTS=1 e2e/run.sh    screenshots of the X screen (ImageMagick) instead of through WebDriver
 # Needs: tauri-driver (cargo install tauri-driver), WebKitWebDriver, Xvfb, dbus-run-session, python3, `npm ci`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -30,7 +31,8 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$fix/display
 driver=$!
 sleep 3
 status=0
-python3 "$script" "$app" "$fix/shots" "$fix/saved" || status=$?
+x11=; [ -z "${E2E_X11_SHOTS:-}" ] || x11=":$(cat "$fix/display")"
+E2E_X11_SHOTS=$x11 python3 "$script" "$app" "$fix/shots" "$fix/saved" || status=$?
 if [ "$status" -ne 0 ]; then
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true

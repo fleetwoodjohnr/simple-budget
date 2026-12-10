@@ -56,6 +56,17 @@ jobs:
       - run: cargo install tauri-driver --locked
       - run: npm ci
       - run: e2e/run.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+          E2E_X11_SHOTS: 1
+      - name: Keep screenshots and the driver log (demo data only)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: |
+            ${{ runner.temp }}/simple-budget-e2e.*/shots
+            ${{ runner.temp }}/simple-budget-e2e.*/driver.log
       - run: scripts/update-rehearsal.sh
 
   audit:

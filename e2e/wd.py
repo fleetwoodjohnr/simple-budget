@@ -1,6 +1,6 @@
 """Minimal W3C WebDriver client for driving the Simple Budget desktop app through tauri-driver.
 Standard library only."""
-import base64, json, os, time, urllib.request
+import base64, json, os, subprocess, time, urllib.request
 
 B = os.environ.get("WEBDRIVER_URL", "http://127.0.0.1:4444")
 TAB, ENTER, ESCAPE, SHIFT = "", "", "", ""
@@ -28,8 +28,15 @@ class Session:
         return [list(e.values())[0] for e in found]
 
     def shot(self, name):
+        path = os.path.join(self.shots, f"{name}.png")
+        # WebKitWebDriver's screenshot can hang on Ubuntu 22.04 under Xvfb; capturing the X screen
+        # instead also shows what WebKit actually painted.
+        if os.environ.get("E2E_X11_SHOTS"):
+            time.sleep(0.5)
+            subprocess.run(["import", "-display", os.environ["E2E_X11_SHOTS"], "-window", "root", path], check=True, timeout=60)
+            return
         png = base64.b64decode(self.req("GET", self.s + "/screenshot")["value"])
-        open(os.path.join(self.shots, f"{name}.png"), "wb").write(png)
+        open(path, "wb").write(png)
 
     def wait(self, xpath, timeout=60):
         end = time.time() + timeout
