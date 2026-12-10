@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
+
+## 0.1.0 (unreleased)
+
+First release.
+
+* Encrypted, local-first budgeting with separate demo, Plaid Sandbox and personal profiles.
+* Bank sync with your own Plaid keys (Hosted Link, `/transactions/sync`), Trial plan safeguards, and
+  imports from CSV, Excel, OFX/QFX and JSON.
+* Transactions grid for 100,000+ rows with splits, tags, notes, receipts, rules, merchant cleanup,
+  transfer matching and a review queue.
+* Budgets (six period types, rollover, zero-based and envelope methods) with suggestions.
+* Overview dashboard, chart builder with 19 chart types and calculated fields, 9 dashboard templates,
+  reports, and PNG/PDF/CSV/Excel/JSON export.
+* Recurring bills and subscriptions, cash-flow forecast with what-if scenarios, savings goals, debt
+  payoff planner, net worth and investments.
+* App password, recovery code, PIN, Touch ID / Windows Hello, auto-lock, encrypted backups.
+* Signed updates (stable and beta channels), checked automatically and installed when you confirm,
+  for the AppImage, Windows and macOS builds.

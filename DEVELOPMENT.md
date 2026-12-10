@@ -18,13 +18,14 @@ npm run tauri dev
 ```
 
 Linux needs `webkit2gtk-4.1` development files. The database uses SQLCipher with OpenSSL built from
-source (`bundled-sqlcipher-vendored-openssl`), which needs Perl with `FindBin` and `IPC::Cmd`. On
-Fedora, where those modules aren't installed by default, either install `perl-FindBin perl-IPC-Cmd`
-or build against the system OpenSSL:
+source, which needs a full Perl (on Fedora, the `perl` package). To build against the system OpenSSL
+instead while developing:
 
 ```sh
 OPENSSL_NO_VENDOR=1 npm run tauri dev
 ```
+
+More, including why `.cargo/config.toml` sets `LIBSQLITE3_FLAGS`: [BUILDING.md](BUILDING.md).
 
 ## Checks
 
