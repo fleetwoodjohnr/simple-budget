@@ -97,4 +97,15 @@ export const api = {
   deleteRecurring: (id: number) => call<void>('delete_recurring', { id }),
   detectRecurring: () => call<number>('detect_recurring'),
   markRead: (ids: Ids | null) => call<void>('mark_read', { ids }),
+
+  plaidStatus: () => call<T.PlaidStatus>('plaid_status'),
+  plaidSaveKeys: (clientId: string, secret: string) => call<void>('plaid_save_keys', { clientId, secret }),
+  plaidForgetKeys: () => call<void>('plaid_forget_keys'),
+  plaidSearch: (query: string) => call<T.FoundInstitution[]>('plaid_search', { query }),
+  plaidLinkStart: (optional: string[], itemId: string | null, confirmed: boolean) =>
+    call<{ linkToken: string; expiration: string }>('plaid_link_start', { optional, itemId, confirmed }),
+  plaidLinkPoll: (linkToken: string, optional: string[], itemId: string | null) => call<T.LinkPoll>('plaid_link_poll', { linkToken, optional, itemId }),
+  plaidSync: (itemId: string | null = null) => call<T.SyncOutcome[]>('plaid_sync', { itemId }),
+  plaidRemoveItem: (itemId: string, force: boolean) => call<void>('plaid_remove_item', { itemId, force }),
+  openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'project') => call<void>('open_help', { page }),
 }

@@ -8,6 +8,7 @@ import { TooltipProvider } from '../ui'
 import { LockScreen } from './Lock'
 import { Shell } from './Shell'
 import { Dialogs } from './Dialogs'
+import { useAutoSync } from './bank'
 
 function Toasts() {
   const toasts = useApp((s) => s.toasts)
@@ -66,6 +67,7 @@ export function App() {
     }
   }, [])
   useAutoLock()
+  useAutoSync()
   return (
     <TooltipProvider>
       {phase === 'loading' ? (

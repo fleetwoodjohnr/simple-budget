@@ -54,9 +54,12 @@ class Session:
 
     def type_into(self, xpath, text):
         e = self.wait(xpath)
-        self.req("POST", f"{self.s}/element/{e}/clear", {})
-        self.req("POST", f"{self.s}/element/{e}/value", {"text": text})
+        # Select all + Backspace as real keystrokes: WebDriver's clear changes the DOM value behind
+        # React's back, so a re-render can bring the old text back (and the new text gets appended).
+        self.req("POST", f"{self.s}/element/{e}/value", {"text": "\ue009a\ue009\ue003" + text})
         time.sleep(0.3)
+        got = self.req("GET", f"{self.s}/element/{e}/property/value")["value"]
+        assert got == text, f"typed {text!r} into {xpath} but it holds {got!r}"
 
     def text(self, xpath):
         return self.req("GET", f"{self.s}/element/{self.wait(xpath)}/text")["value"]

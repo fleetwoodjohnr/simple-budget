@@ -72,6 +72,15 @@ const COMMANDS: &[&str] = &[
     "set_setting",
     "add_attachment",
     "get_attachment",
+    "plaid_status",
+    "plaid_save_keys",
+    "plaid_forget_keys",
+    "plaid_search",
+    "plaid_link_start",
+    "plaid_link_poll",
+    "plaid_sync",
+    "plaid_remove_item",
+    "open_help",
 ];
 
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.

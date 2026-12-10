@@ -1,6 +1,6 @@
 """Phase 1 smoke test: first run without a keychain, demo data, pages, lock purges data, unlock."""
 import sys, time
-from wd import Session, ENTER
+from wd import Session, ENTER, ESCAPE
 
 app, shots = sys.argv[1], sys.argv[2]
 s = Session(app, shots)
@@ -77,6 +77,33 @@ try:
     s.click("//button[@type='submit']")
     s.wait("//h1[.='Overview']", 60)
     s.shot("08-recovered")
+
+    # Sandbox profile: the bank UI is reachable and asks for keys first. No Plaid call is made.
+    s.click("//button[@aria-label='Lock']")
+    s.click("//button[contains(.,'Set up another profile')]")
+    s.click("//button[contains(.,'Try Plaid Sandbox')]")
+    s.wait("//input[@type='password'] | //label[contains(.,'Require an app password')]")
+    if not s.els("//input[@type='password']"):
+        s.click("//label[contains(.,'Require an app password')]/input")
+    s.type_into("(//input[@type='password'])[1]", PW)
+    s.type_into("(//input[@type='password'])[2]", PW)
+    s.click("//button[@type='submit' and contains(.,'Create')]")
+    s.wait("//*[contains(.,'Save your recovery code')]", 120)
+    s.click("//label[contains(.,'I saved the recovery code')]/input")
+    s.click("//button[.='Done']")
+    s.wait("//h1[.='Overview']", 60)
+    s.click("//nav//button[contains(.,'Accounts')]")
+    s.click("//button[.='Connect a bank']")
+    s.wait("//*[.='Connect banks with your own Plaid account']")
+    s.click("//button[.='I have my keys']")
+    s.wait("//*[.='Enter your Sandbox keys']")
+    assert s.js("return [...document.querySelectorAll('button')].find(b => b.textContent.includes('Check and save')).disabled"), "save enabled without keys"
+    s.shot("09-plaid-keys")
+    s.keys(ESCAPE)
+    assert not s.els("//*[@role='dialog']"), "setup dialog still open"
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.wait("//button[contains(.,'Set up Plaid')]")
+    no_error_toast("plaid-setup")
     print("smoke: ok")
 finally:
     s.close()

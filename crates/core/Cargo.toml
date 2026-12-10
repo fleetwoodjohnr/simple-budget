@@ -24,9 +24,13 @@ base64 = "0.22"
 keyring-core = "1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+# Plaid over HTTPS with rustls (Mozilla roots); no OpenSSL on the network path.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["time"] }
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros"] }
 
 [lints]
 workspace = true

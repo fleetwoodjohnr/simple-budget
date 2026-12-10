@@ -8,6 +8,7 @@ import { ACCOUNT_GROUPS, accountLabel } from '../lib/names'
 import type { Account, AccountType } from '../lib/types'
 import { Btn, Field, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Modal, IconBtn, Switch, cx, inputCls } from '../ui'
 import { Card, Empty, Page } from '../ui/page'
+import { connectBank } from '../app/bank'
 
 const KIND_LABEL: Record<AccountType, string> = { depository: 'Checking or savings', credit: 'Credit card', loan: 'Loan or mortgage', investment: 'Investment or retirement', property: 'Home, vehicle or other asset', other: 'Other' }
 
@@ -147,6 +148,7 @@ type Edit = { kind: 'add' } | { kind: 'balance' | 'rename' | 'delete'; a: Accoun
 
 export function Accounts() {
   const accounts = useApp((s) => s.data!.accounts)
+  const profile = useApp((s) => s.profile)
   const [edit, setEdit] = useState<Edit>(null)
   const [showHidden, setShowHidden] = useState(false)
   const nw = F.netWorth(accounts)
@@ -165,6 +167,7 @@ export function Accounts() {
               {showHidden ? 'Hide' : 'Show'} hidden and closed ({hiddenCount})
             </Btn>
           )}
+          {profile !== 'demo' && <Btn onClick={connectBank}>Connect a bank</Btn>}
           <Btn variant="primary" onClick={() => setEdit({ kind: 'add' })}>
             <Plus className="size-4" /> Add account
           </Btn>
@@ -174,7 +177,7 @@ export function Accounts() {
       {accounts.length === 0 && (
         <Card>
           <Empty icon={<Landmark />} title="No accounts yet" action={<Btn variant="primary" onClick={() => setEdit({ kind: 'add' })}>Add an account</Btn>}>
-            Connect a bank in Settings → Connections, import a file, or add accounts by hand.
+            Connect a bank, import a file, or add accounts by hand.
           </Empty>
         </Card>
       )}

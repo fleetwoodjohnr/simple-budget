@@ -9,6 +9,7 @@ pub mod ingest;
 pub mod keys;
 pub mod money;
 pub mod paths;
+pub mod plaid;
 pub mod recurring;
 pub mod session;
 pub mod transfers;

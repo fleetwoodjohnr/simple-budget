@@ -5,6 +5,7 @@ import { useApp, set, get, navPrefs, setPref, toast, PAGES, type Dialog } from '
 import { allCommands, formatShortcut, runCommand, shortcutFor, shortcutsFor } from './commands'
 import { PAGE_META } from './pages'
 import { Btn, IconBtn, Kbd, Modal, cx, inputCls } from '../ui'
+import { ConnectBankDialog, PlaidSetupDialog } from './bank'
 
 export const close = () => flushSync(() => set({ dialog: null }))
 
@@ -20,6 +21,10 @@ export function Dialogs() {
       return <RecoveryDialog d={d} />
     case 'nav':
       return <NavDialog />
+    case 'plaid-setup':
+      return <PlaidSetupDialog />
+    case 'connect-bank':
+      return <ConnectBankDialog key={d.itemId ?? 'new'} itemId={d.itemId} />
   }
 }
 

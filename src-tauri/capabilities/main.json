@@ -71,7 +71,16 @@
     "allow-get-settings",
     "allow-set-setting",
     "allow-add-attachment",
-    "allow-get-attachment"
+    "allow-get-attachment",
+    "allow-plaid-status",
+    "allow-plaid-save-keys",
+    "allow-plaid-forget-keys",
+    "allow-plaid-search",
+    "allow-plaid-link-start",
+    "allow-plaid-link-poll",
+    "allow-plaid-sync",
+    "allow-plaid-remove-item",
+    "allow-open-help"
   ],
   "windows": [
     "main"

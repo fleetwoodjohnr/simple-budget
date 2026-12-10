@@ -306,3 +306,55 @@ export interface RecurringEdit {
   accountId: string | null
   categoryId: number | null
 }
+
+// ---------- Plaid ----------
+
+export interface PlaidItem {
+  id: string
+  institutionId: string | null
+  institutionName: string
+  products: string[]
+  status: 'ok' | 'login_required' | 'error'
+  statusDetail: string | null
+  lastSyncAt: string | null
+  lastSuccessAt: string | null
+  createdAt: string
+  accounts: number
+}
+
+export interface PlaidStatus {
+  env: 'sandbox' | 'production' | null
+  configured: boolean
+  clientIdHint: string | null
+  items: PlaidItem[]
+  usage: { productionItems: number; institutions: string[] }
+  trialItems: number
+  warnAt: number
+}
+
+export interface IngestReport {
+  added: number
+  modified: number
+  removed: number
+  duplicates: number
+  accounts: number
+}
+
+export interface FoundInstitution {
+  institutionId: string
+  name: string
+  connectedItem: string | null
+}
+
+export type LinkPoll =
+  | { state: 'pending' }
+  | { state: 'exited'; message: string | null }
+  | { state: 'connected'; itemId: string; institution: string; duplicate: boolean; report: IngestReport | null; syncError: string | null }
+  | { state: 'updated' }
+
+export interface SyncOutcome {
+  itemId: string
+  institution: string
+  report: IngestReport | null
+  error: string | null
+}

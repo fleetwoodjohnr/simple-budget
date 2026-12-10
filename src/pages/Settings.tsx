@@ -8,6 +8,7 @@ import { api, errorMessage } from '../lib/ipc'
 import type { AppConfig } from '../lib/types'
 import { Btn, Field, Modal, Segmented, Switch, inputCls } from '../ui'
 import { Card, Page } from '../ui/page'
+import { ConnectionsCard } from '../app/bank'
 
 function Row({ title, text, children }: { title: ReactNode; text?: ReactNode; children: ReactNode }) {
   return (
@@ -283,6 +284,7 @@ export function Settings() {
   return (
     <Page title="Settings">
       <div className="flex max-w-[760px] flex-col gap-3">
+        <ConnectionsCard />
         <Security />
         <Appearance />
         <Profiles />

@@ -44,7 +44,13 @@ export interface NavPrefs {
   collapsed: boolean
 }
 
-export type Dialog = { kind: 'palette' } | { kind: 'shortcuts' } | { kind: 'recovery'; code: string } | { kind: 'nav' }
+export type Dialog =
+  | { kind: 'palette' }
+  | { kind: 'shortcuts' }
+  | { kind: 'recovery'; code: string }
+  | { kind: 'nav' }
+  | { kind: 'plaid-setup' }
+  | { kind: 'connect-bank'; itemId?: string }
 
 export interface Toast {
   id: number
@@ -61,9 +67,12 @@ export interface AppStore {
   toasts: Toast[]
   dark: boolean
   data: Data | null
+  /** Bank connections of the open profile (null for the demo profile or before loading). */
+  plaid: T.PlaidStatus | null
+  syncing: boolean
 }
 
-export const useApp = create<AppStore>(() => ({ phase: 'loading', info: null, profile: null, page: 'overview', dialog: null, toasts: [], dark: false, data: null }))
+export const useApp = create<AppStore>(() => ({ phase: 'loading', info: null, profile: null, page: 'overview', dialog: null, toasts: [], dark: false, data: null, plaid: null, syncing: false }))
 export const get = useApp.getState
 export const set = useApp.setState
 
@@ -100,17 +109,42 @@ export async function refreshInfo() {
 }
 
 export async function openData(profile: T.Profile) {
-  set({ profile })
+  set({ profile, plaid: null })
   await reload()
   await refreshInfo()
   set({ phase: 'open' })
+  if (profile !== 'demo') await refreshPlaid().catch(() => {})
+}
+
+export async function refreshPlaid() {
+  set({ plaid: await api.plaidStatus() })
+}
+
+/** Syncs every bank connection (or one), then reloads. Failures are reported per bank. */
+export async function syncNow(itemId: string | null = null, quiet = false) {
+  if (get().syncing) return
+  set({ syncing: true })
+  try {
+    const out = await api.plaidSync(itemId)
+    if (get().phase !== 'open') return // locked meanwhile: say nothing on the lock screen
+    const added = out.reduce((s, o) => s + (o.report?.added ?? 0), 0)
+    const failed = out.filter((o) => o.error)
+    for (const f of failed) toast(`${f.institution}: ${f.error}`, 'error')
+    if (!quiet && !failed.length) toast(added ? `Synced: ${added} new transaction${added === 1 ? '' : 's'}` : 'Up to date', 'success')
+    await reload()
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    set({ syncing: false })
+    await refreshPlaid().catch(() => {})
+  }
 }
 
 export async function lock() {
   try {
     await api.lock()
   } finally {
-    set({ phase: 'locked', data: null, dialog: null, page: 'overview' })
+    set({ phase: 'locked', data: null, plaid: null, dialog: null, page: 'overview' })
     await refreshInfo().catch(() => {})
   }
 }

@@ -16,6 +16,7 @@ fn main() {
         AppPaths::from_env().and_then(|p| p.ensure().map(|()| p)).unwrap_or_else(|e| fatal("cannot prepare application directories", e));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(state::AppState::new(paths))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -86,6 +87,15 @@ fn main() {
             commands::data::set_setting,
             commands::data::add_attachment,
             commands::data::get_attachment,
+            commands::plaid::plaid_status,
+            commands::plaid::plaid_save_keys,
+            commands::plaid::plaid_forget_keys,
+            commands::plaid::plaid_search,
+            commands::plaid::plaid_link_start,
+            commands::plaid::plaid_link_poll,
+            commands::plaid::plaid_sync,
+            commands::plaid::plaid_remove_item,
+            commands::plaid::open_help,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| fatal("cannot start the user interface", e));

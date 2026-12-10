@@ -2,6 +2,7 @@
 //! here), nothing secret is ever returned, and errors cross as `{ code, message, details }`.
 
 pub mod data;
+pub mod plaid;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
