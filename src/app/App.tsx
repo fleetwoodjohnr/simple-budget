@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
+import { Component, useEffect, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle2, Info, Loader2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { boot, get, lock, toast, useApp } from './store'
 import { handleKeydown } from './commands'
 import { errorMessage } from '../lib/ipc'
-import { TooltipProvider } from '../ui'
+import { Btn, TooltipProvider } from '../ui'
 import { LockScreen } from './Lock'
 import { Shell } from './Shell'
 import { Dialogs } from './Dialogs'
@@ -70,17 +70,40 @@ export function App() {
   useAutoSync()
   return (
     <TooltipProvider>
-      {phase === 'loading' ? (
-        <div className="flex h-full items-center justify-center text-text-3">
-          <Loader2 className="size-5 animate-spin" aria-label="Loading" />
-        </div>
-      ) : phase === 'open' ? (
-        <Shell />
-      ) : (
-        <LockScreen />
-      )}
-      <Dialogs />
+      <Crash>
+        {phase === 'loading' ? (
+          <div className="flex h-full items-center justify-center text-text-3">
+            <Loader2 className="size-5 animate-spin" aria-label="Loading" />
+          </div>
+        ) : phase === 'open' ? (
+          <Shell />
+        ) : (
+          <LockScreen />
+        )}
+        <Dialogs />
+      </Crash>
       <Toasts />
     </TooltipProvider>
   )
+}
+
+/** A bug in one view shouldn't leave a blank window: say so, and offer a way back. */
+class Crash extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+        <AlertCircle className="size-6 text-danger" />
+        <p className="text-[15px] font-semibold">Something went wrong in Simple Budget</p>
+        <p className="max-w-[520px] select-text font-mono text-[12px] text-text-2">{this.state.error.message}</p>
+        <Btn variant="primary" onClick={() => void lock().finally(() => location.reload())}>
+          Lock and reload
+        </Btn>
+      </div>
+    )
+  }
 }

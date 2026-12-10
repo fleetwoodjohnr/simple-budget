@@ -411,7 +411,7 @@ pub fn delete_attachment(conn: &Connection, id: i64) -> Result<()> {
 
 // ---------- accounts ----------
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAccount {
     pub name: String,

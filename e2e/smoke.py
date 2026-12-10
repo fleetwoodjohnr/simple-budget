@@ -104,6 +104,28 @@ try:
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//button[contains(.,'Set up Plaid')]")
     no_error_toast("plaid-setup")
+
+    # Import a CSV (picked by SIMPLE_BUDGET_E2E_PICK) into a new account, then again: nothing new.
+    s.click("//nav//button[contains(.,'Accounts')]")
+    s.click("//button[.='Import file']")
+    s.wait("//*[.='Column names are in']")
+    s.type_into("//input[@aria-label='New account name']", "Imported checking")
+    s.shot("10-import-map")
+    s.click("//button[.='Preview']")
+    s.wait("//*[contains(.,'(Jan 16, 2024')]")
+    assert s.els("//b[.='3']"), "3 new rows"
+    s.shot("11-import-preview")
+    s.click("//button[contains(.,'Import 3 transactions')]")
+    s.wait("//*[contains(.,'Added 3 transactions')]")
+    s.click("//button[.='Done']")
+    s.wait("//*[.='Imported checking']")
+    s.click("//button[.='Import file']")
+    s.wait("//*[contains(.,'Using the settings from the last time')]")
+    s.click("//button[.='Preview']")
+    s.wait("//*[contains(.,'3 already here')]")
+    assert s.js("return [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Import ') && b.textContent.includes('transactions')).disabled")
+    s.keys(ESCAPE)
+    no_error_toast("import")
     print("smoke: ok")
 finally:
     s.close()

@@ -45,6 +45,8 @@ pub struct PlaidStatus {
     usage: usage::Usage,
     trial_items: u32,
     warn_at: u32,
+    /// Connections started in the browser whose result hasn't been handled yet.
+    pending_links: usize,
 }
 
 #[tauri::command]
@@ -62,6 +64,7 @@ pub async fn plaid_status(state: State<'_, AppState>) -> CmdResult<PlaidStatus> 
             usage,
             trial_items: usage::TRIAL_ITEMS,
             warn_at: usage::WARN_AT,
+            pending_links: plaid::pending_links(&s.conn)?.len(),
         })
     })
 }
@@ -145,6 +148,9 @@ pub async fn plaid_link_start(
         }
     }
     let start = c.link_start(&user, &optional, token.as_ref()).await.map_err(plaid_err)?;
+    if item_id.is_none() {
+        state.with(|s| Ok(plaid::add_pending(&s.conn, &start.link_token, &optional)?))?;
+    }
     open_plaid_url(&app, &start.hosted_link_url)?;
     Ok(LinkStarted { link_token: start.link_token, expiration: start.expiration })
 }
@@ -180,12 +186,46 @@ pub async fn plaid_link_poll(
         return Err(CmdError::invalid("Invalid link token."));
     }
     let (profile, env, c) = client(&state)?;
-    match c.link_result(&link_token).await.map_err(plaid_err)? {
+    poll(&state, profile, env, &c, &link_token, optional, item_id).await
+}
+
+/// Finishes connections whose browser session ended while no dialog was waiting for them
+/// (closed early, app quit, locked). Called on open and every minute while any are pending.
+#[tauri::command]
+pub async fn plaid_resume(state: State<'_, AppState>) -> CmdResult<Vec<LinkPoll>> {
+    let (profile, env, c) = client(&state)?;
+    let pending = state.with(|s| Ok(plaid::pending_links(&s.conn)?))?;
+    let mut out = Vec::new();
+    for p in pending {
+        match poll(&state, profile, env, &c, &p.link_token, p.optional, None).await {
+            Ok(LinkPoll::Pending) => {}
+            Ok(r) => out.push(r),
+            // Network trouble: try again next time.
+            Err(_) => {}
+        }
+    }
+    Ok(out)
+}
+
+async fn poll(
+    state: &AppState,
+    profile: Profile,
+    env: Env,
+    c: &Client,
+    link_token: &str,
+    optional: Vec<String>,
+    item_id: Option<String>,
+) -> CmdResult<LinkPoll> {
+    match c.link_result(link_token).await.map_err(plaid_err)? {
         LinkResult::Pending => Ok(LinkPoll::Pending),
-        LinkResult::Exited(message) => Ok(LinkPoll::Exited { message }),
+        LinkResult::Exited(message) => {
+            same(state, profile, |conn| Ok(plaid::claim_pending(conn, link_token)?))?;
+            Ok(LinkPoll::Exited { message })
+        }
         LinkResult::Updated => {
+            same(state, profile, |conn| Ok(plaid::claim_pending(conn, link_token)?))?;
             if let Some(id) = item_id {
-                let r = sync_one(&state, profile, &c, &id).await;
+                let r = sync_one(state, profile, c, &id).await;
                 if let Err(e) = r {
                     return Ok(LinkPoll::Exited { message: Some(e.message) });
                 }
@@ -193,11 +233,21 @@ pub async fn plaid_link_poll(
             Ok(LinkPoll::Updated)
         }
         LinkResult::Added { public_token, institution_id, institution_name } => {
-            let (token, new_item) = c.exchange(&public_token).await.map_err(plaid_err)?;
+            // Only one poller (this dialog or a background resume) exchanges the token.
+            let Some(claim) = same(state, profile, |conn| Ok(plaid::claim_pending(conn, link_token)?))? else {
+                return Ok(LinkPoll::Exited { message: Some("This bank was already added.".into()) });
+            };
+            let (token, new_item) = match c.exchange(&public_token).await {
+                Ok(r) => r,
+                Err(e) => {
+                    same(state, profile, |conn| Ok(plaid::restore_pending(conn, claim)?))?;
+                    return Err(plaid_err(e));
+                }
+            };
             let name = institution_name.unwrap_or_else(|| "Bank".into());
             let mut products = vec!["transactions".to_string()];
             products.extend(optional.into_iter().filter(|p| p == "liabilities" || p == "investments"));
-            let duplicate = same(&state, profile, |conn| {
+            let duplicate = same(state, profile, |conn| {
                 let dup = plaid::items(conn)?.iter().any(|i| i.institution_id.is_some() && i.institution_id == institution_id);
                 plaid::save_item(conn, &new_item, &token, institution_id.as_deref(), &name, &products)?;
                 Ok(dup)
@@ -205,7 +255,7 @@ pub async fn plaid_link_poll(
             if env == Env::Production {
                 usage::record(&state.paths, institution_id.as_deref())?;
             }
-            let (report, sync_error) = match sync_one(&state, profile, &c, &new_item).await {
+            let (report, sync_error) = match sync_one(state, profile, c, &new_item).await {
                 Ok(r) => (Some(r), None),
                 Err(e) => (None, Some(e.message)),
             };

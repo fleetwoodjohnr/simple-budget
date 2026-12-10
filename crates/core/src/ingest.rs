@@ -134,6 +134,13 @@ pub struct IngestReport {
 /// Writes `batch` atomically and re-runs categorization and transfer matching for what changed.
 pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport> {
     let tx = conn.transaction()?;
+    let report = apply_in(&tx, batch)?;
+    tx.commit()?;
+    Ok(report)
+}
+
+/// [`apply`] inside a transaction the caller owns (an import also creates accounts in it).
+pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
     let mut report = IngestReport::default();
     let now = crate::now_iso();
     let balance_date = batch.balance_date.clone().unwrap_or_else(|| crate::today().to_string());
@@ -190,7 +197,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
         report.accounts += 1;
     }
 
-    let account_id = |tx: &rusqlite::Transaction, pid: &str| -> Result<Option<String>> {
+    let account_id = |tx: &Connection, pid: &str| -> Result<Option<String>> {
         if batch.accounts_are_internal {
             return Ok(tx.query_row("SELECT id FROM account WHERE id = ?1", [pid], |r| r.get(0)).optional()?);
         }
@@ -199,7 +206,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
 
     let mut touched: HashSet<i64> = HashSet::new();
     for (t, is_modified) in batch.added.iter().map(|t| (t, false)).chain(batch.modified.iter().map(|t| (t, true))) {
-        let Some(acc) = account_id(&tx, &t.account_provider_id)? else {
+        let Some(acc) = account_id(tx, &t.account_provider_id)? else {
             tracing::warn!("skipping a transaction for an unknown account");
             continue;
         };
@@ -291,7 +298,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
                     params![id, acc, t.date, t.amount, t.description, t.pending, now],
                 )?;
                 if old_amount != t.amount {
-                    flag_split_mismatch(&tx, id)?;
+                    flag_split_mismatch(tx, id)?;
                 }
                 id
             }
@@ -328,7 +335,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
     }
     let mut cleared: HashSet<String> = HashSet::new();
     for h in &batch.holdings {
-        let Some(acc) = account_id(&tx, &h.account_provider_id)? else { continue };
+        let Some(acc) = account_id(tx, &h.account_provider_id)? else { continue };
         if cleared.insert(acc.clone()) {
             tx.execute("DELETE FROM holding WHERE account_id = ?1", [&acc])?;
         }
@@ -338,7 +345,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
         )?;
     }
     for i in &batch.inv_txns {
-        let Some(acc) = account_id(&tx, &i.account_provider_id)? else { continue };
+        let Some(acc) = account_id(tx, &i.account_provider_id)? else { continue };
         tx.execute(
             "INSERT INTO inv_txn(id, account_id, security_id, date, name, type, subtype, quantity, price, amount, fees)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
@@ -348,7 +355,7 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
         )?;
     }
     for d in &batch.debts {
-        let Some(acc) = account_id(&tx, &d.account_provider_id)? else { continue };
+        let Some(acc) = account_id(tx, &d.account_provider_id)? else { continue };
         // Terms the user typed in by hand are not overwritten by the provider.
         tx.execute(
             "INSERT INTO debt_terms(account_id, apr_bp, min_payment, next_due, last_payment, last_payment_date, original_principal, maturity_date, source)
@@ -362,9 +369,8 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
     }
 
     let ids: Vec<i64> = touched.into_iter().collect();
-    crate::categorize::classify(&tx, Some(&ids))?;
-    crate::transfers::match_transfers(&tx, Some(&ids))?;
-    tx.commit()?;
+    crate::categorize::classify(tx, Some(&ids))?;
+    crate::transfers::match_transfers(tx, Some(&ids))?;
     Ok(report)
 }
 

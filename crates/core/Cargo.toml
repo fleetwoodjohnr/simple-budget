@@ -27,6 +27,9 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 # Plaid over HTTPS with rustls (Mozilla roots); no OpenSSL on the network path.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["time"] }
+csv = "1"
+calamine = { version = "0.40", default-features = false, features = ["dates"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -51,6 +51,7 @@ export type Dialog =
   | { kind: 'nav' }
   | { kind: 'plaid-setup' }
   | { kind: 'connect-bank'; itemId?: string }
+  | { kind: 'import' }
 
 export interface Toast {
   id: number

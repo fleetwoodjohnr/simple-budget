@@ -81,6 +81,11 @@ const COMMANDS: &[&str] = &[
     "plaid_sync",
     "plaid_remove_item",
     "open_help",
+    "plaid_resume",
+    "import_open",
+    "import_preview",
+    "import_commit",
+    "import_cancel",
 ];
 
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.

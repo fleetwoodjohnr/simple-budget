@@ -12,6 +12,8 @@ pub struct Session {
     pub profile: Profile,
     pub conn: Connection,
     pub key: DbKey,
+    /// A file being imported: parsed, waiting for the user's column mapping. Gone on lock.
+    pub import: Option<crate::import::Pending>,
 }
 
 pub enum Unlock {
@@ -49,7 +51,7 @@ pub fn create(
     if profile == Profile::Demo {
         crate::demo::install(&mut conn, crate::today(), 1)?;
     }
-    Ok((Session { profile, conn, key }, code))
+    Ok((Session { profile, conn, key, import: None }, code))
 }
 
 pub fn unlock(paths: &AppPaths, keyring: Option<&dyn Keyring>, profile: Profile, how: Unlock) -> Result<Session> {
@@ -63,7 +65,7 @@ pub fn unlock(paths: &AppPaths, keyring: Option<&dyn Keyring>, profile: Profile,
         Unlock::Biometric => store.unlock_biometric()?,
     };
     let conn = db::open(&dir, &key)?;
-    Ok(Session { profile, conn, key })
+    Ok(Session { profile, conn, key, import: None })
 }
 
 /// Deletes a profile's database, backups and keys. The caller must have closed its session.

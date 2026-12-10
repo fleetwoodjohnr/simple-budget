@@ -298,6 +298,57 @@ pub enum LinkResult {
 
 // ---------- stored state ----------
 
+/// A Hosted Link session for a new connection, kept until its result is handled. Plaid keeps link
+/// results for 6 hours; a bank finished in the browser after the app's dialog closed (or after the
+/// app quit) is still exchanged and counted then, instead of becoming an uncounted Trial connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingLink {
+    pub link_token: String,
+    pub optional: Vec<String>,
+    /// Unix seconds.
+    pub until: u64,
+}
+
+const PENDING_LINKS: &str = "plaid.pending_links";
+const PENDING_FOR: u64 = 6 * 3600;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+pub fn pending_links(conn: &Connection) -> crate::Result<Vec<PendingLink>> {
+    let all: Vec<PendingLink> = db::get_setting(conn, PENDING_LINKS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    let now = unix_now();
+    Ok(all.into_iter().filter(|p| p.until > now).collect())
+}
+
+fn save_pending(conn: &Connection, list: &[PendingLink]) -> crate::Result<()> {
+    db::set_setting(conn, PENDING_LINKS, &serde_json::to_string(list).unwrap_or_else(|_| "[]".into()))
+}
+
+pub fn add_pending(conn: &Connection, link_token: &str, optional: &[String]) -> crate::Result<()> {
+    let mut list = pending_links(conn)?;
+    list.push(PendingLink { link_token: link_token.into(), optional: optional.to_vec(), until: unix_now() + PENDING_FOR });
+    save_pending(conn, &list)
+}
+
+/// Takes the session out of the list, so only one caller exchanges its token. None: someone else did.
+pub fn claim_pending(conn: &Connection, link_token: &str) -> crate::Result<Option<PendingLink>> {
+    let mut list = pending_links(conn)?;
+    let Some(i) = list.iter().position(|p| p.link_token == link_token) else { return Ok(None) };
+    let p = list.remove(i);
+    save_pending(conn, &list)?;
+    Ok(Some(p))
+}
+
+/// Puts a claimed session back after a failed exchange, to try again later.
+pub fn restore_pending(conn: &Connection, p: PendingLink) -> crate::Result<()> {
+    let mut list = pending_links(conn)?;
+    list.push(p);
+    save_pending(conn, &list)
+}
+
 pub fn env_for(profile: Profile) -> crate::Result<Env> {
     Env::for_profile(profile)
         .ok_or_else(|| crate::Error::Invalid("The demo profile can’t connect banks. Open the Sandbox or My accounts profile.".into()))
@@ -442,6 +493,21 @@ mod tests {
         assert_eq!(Env::for_profile(Profile::Demo), None);
         assert_eq!(Env::for_profile(Profile::Sandbox), Some(Env::Sandbox));
         assert_eq!(Env::for_profile(Profile::Production), Some(Env::Production));
+    }
+
+    #[test]
+    fn pending_links_are_claimed_once_and_expire() {
+        let (_d, conn) = crate::db::test_db();
+        add_pending(&conn, "link-a", &["liabilities".into()]).unwrap();
+        add_pending(&conn, "link-b", &[]).unwrap();
+        let a = claim_pending(&conn, "link-a").unwrap().unwrap();
+        assert_eq!(a.optional, ["liabilities"]);
+        assert_eq!(claim_pending(&conn, "link-a").unwrap(), None, "a second poller gets nothing");
+        restore_pending(&conn, a).unwrap();
+        assert_eq!(pending_links(&conn).unwrap().len(), 2);
+        let old = PendingLink { link_token: "link-old".into(), optional: vec![], until: 1 };
+        save_pending(&conn, &[old]).unwrap();
+        assert!(pending_links(&conn).unwrap().is_empty(), "expired sessions are dropped");
     }
 
     #[test]

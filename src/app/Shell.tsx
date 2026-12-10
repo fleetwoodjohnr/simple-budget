@@ -32,8 +32,10 @@ export function Logo({ size = 22 }: { size?: number }) {
   )
 }
 
+const NONE: never[] = []
+
 function Notifications() {
-  const list = useApp((s) => s.data?.notifications ?? [])
+  const list = useApp((s) => s.data?.notifications ?? NONE)
   const unread = list.filter((n) => !n.read).length
   return (
     <Pop>

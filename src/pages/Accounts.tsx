@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Landmark, MoreHorizontal, Plus } from 'lucide-react'
-import { mutate, useApp } from '../app/store'
+import { mutate, set, useApp } from '../app/store'
 import { api } from '../lib/ipc'
 import * as F from '../lib/finance'
 import { formatMoney, parseMoney, toDecimal } from '../lib/money'
@@ -167,6 +167,7 @@ export function Accounts() {
               {showHidden ? 'Hide' : 'Show'} hidden and closed ({hiddenCount})
             </Btn>
           )}
+          <Btn onClick={() => set({ dialog: { kind: 'import' } })}>Import file</Btn>
           {profile !== 'demo' && <Btn onClick={connectBank}>Connect a bank</Btn>}
           <Btn variant="primary" onClick={() => setEdit({ kind: 'add' })}>
             <Plus className="size-4" /> Add account

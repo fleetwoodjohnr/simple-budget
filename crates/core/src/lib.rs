@@ -5,6 +5,7 @@ pub mod categorize;
 pub mod db;
 pub mod demo;
 pub mod edit;
+pub mod import;
 pub mod ingest;
 pub mod keys;
 pub mod money;

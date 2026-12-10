@@ -80,7 +80,12 @@
     "allow-plaid-link-poll",
     "allow-plaid-sync",
     "allow-plaid-remove-item",
-    "allow-open-help"
+    "allow-open-help",
+    "allow-plaid-resume",
+    "allow-import-open",
+    "allow-import-preview",
+    "allow-import-commit",
+    "allow-import-cancel"
   ],
   "windows": [
     "main"

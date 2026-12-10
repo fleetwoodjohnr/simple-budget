@@ -255,10 +255,7 @@ export function ConnectBankDialog({ itemId }: { itemId?: string }) {
           <Loader2 className="size-5 animate-spin text-accent-ink" />
           Waiting for Plaid…
         </div>
-        {/* ponytail: the link token lives only in this dialog; persist it (Plaid keeps results 6 h) to resume after a close if people hit this. */}
-        {plaid?.env === 'production' && !itemId && (
-          <p className="mt-3 text-[12.5px] text-text-2">Keep this window open until you’re done. A bank you finish connecting after closing it still uses a Trial connection but isn’t added here.</p>
-        )}
+        {!itemId && <p className="mt-3 text-[12.5px] text-text-2">You can close this window. Simple Budget still adds the bank when you finish, if it’s open again within 6 hours.</p>}
         {plaid?.env === 'sandbox' && (
           <p className="mt-3 text-[12.5px] text-text-2">
             Sandbox test login: <code className="select-text font-mono">user_good</code> / <code className="select-text font-mono">pass_good</code>. <HelpLink page="plaid_sandbox">More test accounts</HelpLink>
@@ -538,9 +535,23 @@ export function SyncButton() {
   )
 }
 
+/** Adds banks finished in the browser after their dialog closed (or while the app was closed). */
+async function resumeLinks() {
+  const { plaid, dialog, phase } = get()
+  if (phase !== 'open' || !plaid?.pendingLinks || dialog?.kind === 'connect-bank') return
+  const done = await api.plaidResume().catch(() => [])
+  if (get().phase !== 'open') return
+  for (const r of done) if (r.state === 'connected') toast(`${r.institution} is connected.${r.syncError ? ' Its first sync will try again.' : ''}`, 'success')
+  if (done.length) {
+    await reload().catch(() => {})
+    await refreshPlaid().catch(() => {})
+  }
+}
+
 /** Syncs when a connection is older than the chosen interval: on unlock and every 10 minutes after. Polling only; nothing listens. */
 export function useAutoSync() {
   useEffect(() => {
+    const resume = setInterval(resumeLinks, 60_000)
     const check = () => {
       const { phase, plaid, syncing } = get()
       const hours = pref('sync', { hours: 6 }).hours
@@ -550,8 +561,11 @@ export function useAutoSync() {
     }
     const first = setTimeout(check, 5000)
     const id = setInterval(check, 10 * 60_000)
-    const unsub = useApp.subscribe((s, prev) => s.plaid && !prev.plaid && setTimeout(check, 2000))
+    const unsub = useApp.subscribe((s, prev) => {
+      if (s.plaid && !prev.plaid) setTimeout(() => void resumeLinks().then(check), 2000)
+    })
     return () => {
+      clearInterval(resume)
       clearTimeout(first)
       clearInterval(id)
       unsub()

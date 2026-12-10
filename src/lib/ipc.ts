@@ -106,6 +106,12 @@ export const api = {
     call<{ linkToken: string; expiration: string }>('plaid_link_start', { optional, itemId, confirmed }),
   plaidLinkPoll: (linkToken: string, optional: string[], itemId: string | null) => call<T.LinkPoll>('plaid_link_poll', { linkToken, optional, itemId }),
   plaidSync: (itemId: string | null = null) => call<T.SyncOutcome[]>('plaid_sync', { itemId }),
+  plaidResume: () => call<T.LinkPoll[]>('plaid_resume'),
   plaidRemoveItem: (itemId: string, force: boolean) => call<void>('plaid_remove_item', { itemId, force }),
   openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'project') => call<void>('open_help', { page }),
+  importOpen: () => call<T.ImportFile | null>('import_open'),
+  importPreview: (mapping: T.ImportMapping | null, targets: T.ImportTarget[]) => call<T.ImportPreview>('import_preview', { mapping, targets }),
+  importCommit: (mapping: T.ImportMapping | null, targets: T.ImportTarget[], includeLikely: boolean) =>
+    call<T.Imported>('import_commit', { mapping, targets, includeLikely }),
+  importCancel: () => call<void>('import_cancel'),
 }

@@ -330,6 +330,8 @@ export interface PlaidStatus {
   usage: { productionItems: number; institutions: string[] }
   trialItems: number
   warnAt: number
+  /** Connections started in the browser whose result hasn’t been handled yet. */
+  pendingLinks: number
 }
 
 export interface IngestReport {
@@ -357,4 +359,85 @@ export interface SyncOutcome {
   institution: string
   report: IngestReport | null
   error: string | null
+}
+
+// ---------- file import ----------
+
+export interface ImportMapping {
+  table: number
+  /** Row holding the column names; rows above it are skipped. null: no header. */
+  headerRow: number | null
+  date: number
+  dateFormat: string
+  amount: number | null
+  debit: number | null
+  credit: number | null
+  invert: boolean
+  decimalComma: boolean
+  description: number
+  merchant: number | null
+}
+
+export interface ImportSuggestion {
+  mapping: ImportMapping
+  dateFormats: string[]
+  mostlyPositive: boolean
+}
+
+export interface ImportTable {
+  name: string
+  rows: number
+  sample: string[][]
+  suggestion: ImportSuggestion | null
+}
+
+export interface ImportStatement {
+  account: string
+  acctType: string
+  currency: string
+  count: number
+  from: string | null
+  to: string | null
+  balance: number | null
+}
+
+export interface ImportFile {
+  name: string
+  tables: ImportTable[]
+  statements: ImportStatement[]
+}
+
+/** Neither set: skip this table or statement. */
+export interface ImportTarget {
+  accountId: string | null
+  newAccount: NewAccount | null
+}
+
+export interface ImportPreviewRow {
+  line: number
+  date: string | null
+  amount: number | null
+  description: string
+  status: 'new' | 'duplicate' | 'likely' | 'invalid'
+  reason: string | null
+}
+
+export interface ImportPreview {
+  total: number
+  new: number
+  duplicates: number
+  likely: number
+  invalid: number
+  moneyIn: number
+  moneyOut: number
+  from: string | null
+  to: string | null
+  rows: ImportPreviewRow[]
+}
+
+export interface Imported {
+  report: IngestReport
+  likelySkipped: number
+  invalid: number
+  accounts: string[]
 }
