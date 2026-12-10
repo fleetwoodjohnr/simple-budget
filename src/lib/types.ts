@@ -1,0 +1,308 @@
+// Mirrors of the Rust IPC types (crates/core/src/views.rs, edit.rs; src-tauri/src/commands). Amounts are cents.
+
+export type Profile = 'demo' | 'sandbox' | 'production'
+
+export interface CmdError {
+  code: string
+  message: string
+  details?: string | null
+}
+
+export interface LockInfo {
+  exists: boolean
+  hasPassword: boolean
+  hasPin: boolean
+  hasBiometric: boolean
+  hasRecovery: boolean
+}
+
+export interface AppConfig {
+  lastProfile: Profile | null
+  autoLockMinutes: number
+  lockOnSleep: boolean
+}
+
+export interface AppInfo {
+  version: string
+  os: string
+  keyring: boolean
+  keyringError: string | null
+  biometric: boolean
+  profiles: { profile: Profile; lock: LockInfo }[]
+  open: Profile | null
+  config: AppConfig
+}
+
+export type AccountType = 'depository' | 'credit' | 'loan' | 'investment' | 'property' | 'other'
+
+export interface Account {
+  id: string
+  itemId: string | null
+  source: string
+  name: string
+  officialName: string | null
+  mask: string | null
+  institution: string | null
+  kind: AccountType
+  subtype: string | null
+  currency: string
+  balanceCurrent: number | null
+  balanceAvailable: number | null
+  creditLimit: number | null
+  balanceAsOf: string | null
+  balanceSource: 'cached' | 'live' | 'manual'
+  liquid: boolean
+  hidden: boolean
+  closed: boolean
+  sort: number
+}
+
+export interface Category {
+  id: number
+  parentId: number | null
+  name: string
+  kind: 'expense' | 'income' | 'transfer'
+  essential: boolean
+  color: string | null
+  hidden: boolean
+  system: string | null
+  sort: number
+}
+
+export interface Merchant {
+  id: number
+  name: string
+  categoryId: number | null
+  count: number
+}
+
+/** Parallel columns, one entry per split line. flags: bit 1 pending, bit 2 excluded. tags: comma list of ids. */
+export interface Facts {
+  txn: number[]
+  date: string[]
+  account: string[]
+  merchant: (number | null)[]
+  category: (number | null)[]
+  amount: number[]
+  kind: TxnKind[]
+  flags: number[]
+  tags: string[]
+}
+
+export interface Balances {
+  account: string[]
+  date: string[]
+  balance: number[]
+}
+
+export type TxnKind =
+  | 'income'
+  | 'expense'
+  | 'refund'
+  | 'reimbursement'
+  | 'transfer'
+  | 'cc_payment'
+  | 'inv_contribution'
+  | 'inv_withdrawal'
+  | 'debt_principal'
+  | 'interest'
+  | 'asset_purchase'
+  | 'adjustment'
+
+export interface TxnQuery {
+  search?: string
+  accounts?: string[]
+  categories?: number[]
+  merchants?: number[]
+  kinds?: string[]
+  tags?: number[]
+  from?: string
+  to?: string
+  minAmount?: number
+  maxAmount?: number
+  review?: string
+  includeDeleted?: boolean
+  sort?: 'date' | 'amount' | 'merchant' | 'description' | 'category' | 'account'
+  desc?: boolean
+  offset?: number
+  limit?: number
+}
+
+export interface TxnRow {
+  id: number
+  date: string
+  amount: number
+  description: string
+  merchantId: number | null
+  merchant: string | null
+  categoryId: number | null
+  categorySource: string
+  accountId: string
+  kind: TxnKind
+  kindSource: string
+  pending: boolean
+  notes: string | null
+  review: string | null
+  transferStatus: string | null
+  excluded: boolean
+  manual: boolean
+  tags: number[]
+  splits: number
+  attachments: number
+  original: string | null
+  providerCategory: string | null
+}
+
+export interface TxnPage {
+  total: number
+  sum: number
+  rows: TxnRow[]
+}
+
+export interface Tag {
+  id: number
+  name: string
+  color: string | null
+}
+
+export type Frequency = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'quarterly' | 'semiannual' | 'annual'
+
+export interface Recurring {
+  id: number
+  merchantId: number | null
+  name: string
+  accountId: string | null
+  categoryId: number | null
+  frequency: Frequency
+  amount: number
+  lastDate: string | null
+  nextDate: string | null
+  kind: 'subscription' | 'bill' | 'income' | 'loan' | 'transfer' | 'other'
+  status: 'detected' | 'confirmed' | 'dismissed'
+  source: 'auto' | 'manual'
+  history: [string, number][]
+}
+
+export interface Holding {
+  accountId: string
+  securityId: string
+  name: string | null
+  ticker: string | null
+  kind: string | null
+  quantity: string
+  price: string | null
+  value: number | null
+  costBasis: number | null
+  asOf: string
+}
+
+export interface InvTxn {
+  id: string
+  accountId: string
+  securityId: string | null
+  date: string
+  name: string
+  kind: string
+  subtype: string | null
+  quantity: string | null
+  price: string | null
+  amount: number
+  fees: number | null
+}
+
+export interface DebtTerms {
+  accountId: string
+  aprBp: number | null
+  minPayment: number | null
+  dueDay: number | null
+  nextDue: string | null
+  lastPayment: number | null
+  lastPaymentDate: string | null
+  originalPrincipal: number | null
+  maturityDate: string | null
+  source: 'plaid' | 'manual'
+}
+
+export interface Notification {
+  id: number
+  kind: string
+  title: string
+  body: string
+  createdAt: string
+  read: boolean
+}
+
+export type DocKind = 'budget' | 'budget_template' | 'goal' | 'scenario' | 'dashboard' | 'calc_field' | 'import_template' | 'planned' | 'report'
+
+export interface Doc<T = unknown> {
+  id: string
+  kind: DocKind
+  name: string
+  body: T
+  sort: number
+  updatedAt: string
+}
+
+export interface Rule {
+  id: number
+  name: string
+  priority: number
+  enabled: boolean
+  conditions: unknown
+  actions: unknown
+}
+
+export type Scope = 'this' | 'matching' | 'future' | 'retroactive'
+
+export interface SplitLine {
+  categoryId: number | null
+  amount: number
+  memo: string | null
+}
+
+export interface ManualTxn {
+  accountId: string
+  date: string
+  amount: number
+  description: string
+  categoryId: number | null
+  notes: string | null
+}
+
+export interface NewAccount {
+  name: string
+  kind: AccountType
+  subtype: string | null
+  institution: string | null
+  balance: number
+  liquid: boolean
+}
+
+export interface AccountPatch {
+  name?: string
+  hidden?: boolean
+  liquid?: boolean
+  closed?: boolean
+  sort?: number
+}
+
+export interface CategoryPatch {
+  name?: string
+  parentId?: number | null
+  essential?: boolean
+  hidden?: boolean
+  color?: string | null
+  sort?: number
+}
+
+export interface RecurringEdit {
+  id: number
+  name: string
+  frequency: Frequency
+  amount: number
+  nextDate: string | null
+  kind: Recurring['kind']
+  status: Recurring['status']
+  accountId: string | null
+  categoryId: number | null
+}

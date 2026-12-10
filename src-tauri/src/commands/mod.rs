@@ -210,11 +210,15 @@ pub async fn set_pin(state: State<'_, AppState>, pin: Option<String>) -> CmdResu
         .with(|s| Ok(KeyStore::new(&state.paths.profile_dir(s.profile), s.profile, state.keyring()).set_pin(&s.key, secret(pin).as_ref())?))
 }
 
+/// Replaces the recovery code. With an app password set, it must be entered: the code is a permanent unlock credential.
 #[tauri::command]
-pub async fn new_recovery_code(state: State<'_, AppState>) -> CmdResult<String> {
+pub async fn new_recovery_code(state: State<'_, AppState>, current: Option<String>) -> CmdResult<String> {
     state.with(|s| {
-        let code = KeyStore::new(&state.paths.profile_dir(s.profile), s.profile, state.keyring()).new_recovery(&s.key)?;
-        Ok(code.expose_secret().to_string())
+        let store = KeyStore::new(&state.paths.profile_dir(s.profile), s.profile, state.keyring());
+        if store.info()?.has_password {
+            store.unlock_password(&secret(current).ok_or_else(|| CmdError::invalid("Enter your current password."))?)?;
+        }
+        Ok(store.new_recovery(&s.key)?.expose_secret().to_string())
     })
 }
 
@@ -235,10 +239,13 @@ pub async fn delete_profile(state: State<'_, AppState>, profile: Profile, confir
 /// data is fake, so it uses the keyring, or the given password when there is no keyring).
 #[tauri::command]
 pub async fn reset_demo(state: State<'_, AppState>, password: Option<String>) -> CmdResult<String> {
+    let password = secret(password);
+    if state.keyring.is_none() && password.is_none() {
+        return Err(CmdError::invalid("No system keyring is available, so an app password is required."));
+    }
     let mut g = state.session();
     *g = None;
     session::delete(&state.paths, state.keyring(), Profile::Demo)?;
-    let password = secret(password);
     let (s, code) = session::create(&state.paths, state.keyring(), Profile::Demo, password.as_ref())?;
     *g = Some(s);
     Ok(code.expose_secret().to_string())

@@ -37,7 +37,7 @@ pub const PIN_ATTEMPTS: u32 = 5;
 const MAGIC: &[u8; 8] = b"SBKEY001";
 const HEADER_LEN: usize = 8 + 12 + 16 + 24;
 const DEFAULT_PARAMS: (u32, u32, u32) = (64 * 1024, 3, 4);
-const SERVICE: &str = "dev.simplebudget.app";
+const SERVICE: &str = "dev.simplebudget.desktop";
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeyError {

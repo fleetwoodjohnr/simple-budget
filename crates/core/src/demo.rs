@@ -74,7 +74,13 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
     let mut g = Gen { rng: Rng(0x005E_EDB0_D6E7), txns: Vec::new(), n: 0 };
     let card_spend_by_month = |txns: &[IngestTxn], y: i32, m: u32| -> i64 {
         let prefix = format!("{y:04}-{m:02}");
-        -txns.iter().filter(|t| t.account_provider_id == "demo-card" && t.date.starts_with(&prefix)).map(|t| t.amount).sum::<i64>()
+        // Purchases and refunds; not the previous statement's payment.
+        let payment = |t: &IngestTxn| t.provider_category.as_deref() == Some("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT");
+        -txns
+            .iter()
+            .filter(|t| t.account_provider_id == "demo-card" && t.date.starts_with(&prefix) && !payment(t))
+            .map(|t| t.amount)
+            .sum::<i64>()
     };
 
     let groceries = [("HARRIS TEETER #0412", 55.0, 165.0), ("TRADER JOE S #712", 38.0, 110.0), ("FOOD LION 1123", 30.0, 95.0)];
@@ -500,6 +506,8 @@ mod tests {
         assert!(!subs.iter().any(|x| x == "Adobe"), "the cancelled subscription is history");
         let uncategorized: i64 = conn.query_row("SELECT count(*) FROM txn WHERE review LIKE '%uncategorized%'", [], |r| r.get(0)).unwrap();
         assert!(uncategorized > 0 && uncategorized < 60, "a small review queue: {uncategorized}");
+        let card: i64 = conn.query_row("SELECT balance_current FROM account WHERE provider_id = 'demo-card'", [], |r| r.get(0)).unwrap();
+        assert!((0..800_000).contains(&card), "the card is paid in full each month, so it owes about one statement: {card}");
         let checking: i64 = conn.query_row("SELECT balance_current FROM account WHERE provider_id = 'demo-chk'", [], |r| r.get(0)).unwrap();
         assert!(checking > 0, "checking stays positive: {checking}");
     }

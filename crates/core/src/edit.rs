@@ -533,13 +533,20 @@ pub fn create_category(conn: &Connection, name: &str, parent: Option<i64>, kind:
     Ok(conn.last_insert_rowid())
 }
 
+/// Lets a patch tell "absent" (unchanged) from `null` (clear it).
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CategoryPatch {
     pub name: Option<String>,
+    #[serde(deserialize_with = "present")]
     pub parent_id: Option<Option<i64>>,
     pub essential: Option<bool>,
     pub hidden: Option<bool>,
+    #[serde(deserialize_with = "present")]
     pub color: Option<Option<String>>,
     pub sort: Option<i64>,
 }
@@ -861,6 +868,14 @@ mod tests {
         let (c, amount): (i64, i64) =
             conn.query_row("SELECT category_id, amount FROM txn WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!((c, amount), (cat(&conn, "gifts"), -9_100));
+    }
+
+    #[test]
+    fn patch_null_clears() {
+        let p: CategoryPatch = serde_json::from_str(r#"{"parentId": null}"#).unwrap();
+        assert_eq!(p.parent_id, Some(None));
+        let p: CategoryPatch = serde_json::from_str(r#"{"name": "x"}"#).unwrap();
+        assert_eq!(p.parent_id, None);
     }
 
     #[test]

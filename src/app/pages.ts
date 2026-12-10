@@ -1,0 +1,35 @@
+import {
+  ArrowLeftRight,
+  BarChart3,
+  CalendarClock,
+  CreditCard,
+  FileText,
+  Home,
+  Landmark,
+  LayoutDashboard,
+  LineChart,
+  PiggyBank,
+  Repeat,
+  Settings,
+  TrendingUp,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import type { Page } from './store'
+
+export const PAGE_META: Record<Page, { label: string; icon: LucideIcon; hint: string }> = {
+  overview: { label: 'Overview', icon: Home, hint: 'This month at a glance' },
+  transactions: { label: 'Transactions', icon: ArrowLeftRight, hint: 'Every transaction, categorize and review' },
+  accounts: { label: 'Accounts', icon: Landmark, hint: 'Bank, card, loan and investment accounts' },
+  budgets: { label: 'Budgets', icon: Wallet, hint: 'Plans and progress by category' },
+  cashflow: { label: 'Cash Flow', icon: BarChart3, hint: 'Money in and out, and the forecast' },
+  recurring: { label: 'Recurring', icon: CalendarClock, hint: 'Bills, paychecks and other repeating payments' },
+  subscriptions: { label: 'Subscriptions', icon: Repeat, hint: 'Services you pay for regularly' },
+  goals: { label: 'Savings Goals', icon: PiggyBank, hint: 'Saving toward targets' },
+  debt: { label: 'Debt', icon: CreditCard, hint: 'Loans, cards and payoff plans' },
+  networth: { label: 'Net Worth', icon: LineChart, hint: 'Assets minus liabilities over time' },
+  investments: { label: 'Investments', icon: TrendingUp, hint: 'Holdings and allocation' },
+  reports: { label: 'Reports', icon: FileText, hint: 'Spending, income and trend reports' },
+  dashboards: { label: 'Dashboards', icon: LayoutDashboard, hint: 'Your own charts and dashboards' },
+  settings: { label: 'Settings', icon: Settings, hint: 'Security, connections, data and appearance' },
+}

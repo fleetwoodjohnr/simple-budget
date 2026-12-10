@@ -1,0 +1,100 @@
+import { invoke } from '@tauri-apps/api/core'
+import type * as T from './types'
+
+export function isCmdError(e: unknown): e is T.CmdError {
+  return typeof e === 'object' && e !== null && 'code' in e && 'message' in e
+}
+
+export function errorMessage(e: unknown, fallback = 'Something went wrong.'): string {
+  return isCmdError(e) ? e.message : e instanceof Error ? e.message : fallback
+}
+
+async function call<R>(cmd: string, args?: Record<string, unknown>): Promise<R> {
+  try {
+    return await invoke<R>(cmd, args)
+  } catch (e) {
+    throw isCmdError(e) ? e : ({ code: 'internal', message: 'Something went wrong.', details: String(e) } satisfies T.CmdError)
+  }
+}
+
+type Ids = number[]
+
+// Argument names are camelCase here; Tauri maps them to the Rust snake_case parameters.
+export const api = {
+  appInfo: () => call<T.AppInfo>('app_info'),
+  setConfig: (config: T.AppConfig) => call<void>('set_config', { config }),
+  createProfile: (profile: T.Profile, password: string | null) => call<string>('create_profile', { profile, password }),
+  unlock: (profile: T.Profile, method: 'keyring' | 'password' | 'pin' | 'recovery', secret: string | null = null) => call<void>('unlock', { profile, method, secret }),
+  lock: () => call<void>('lock'),
+  setPassword: (current: string | null, password: string | null) => call<void>('set_password', { current, password }),
+  setPin: (pin: string | null) => call<void>('set_pin', { pin }),
+  newRecoveryCode: (current: string | null) => call<string>('new_recovery_code', { current }),
+  deleteProfile: (profile: T.Profile, confirm: string) => call<void>('delete_profile', { profile, confirm }),
+  resetDemo: (password: string | null) => call<string>('reset_demo', { password }),
+
+  getSettings: () => call<Record<string, string>>('get_settings'),
+  setSetting: (key: `pref.${string}`, value: string) => call<void>('set_setting', { key, value }),
+
+  getAccounts: () => call<T.Account[]>('get_accounts'),
+  getCategories: () => call<T.Category[]>('get_categories'),
+  getMerchants: () => call<T.Merchant[]>('get_merchants'),
+  getFacts: () => call<T.Facts>('get_facts'),
+  getBalances: () => call<T.Balances>('get_balances'),
+  getTransactions: (query: T.TxnQuery) => call<T.TxnPage>('get_transactions', { query }),
+  getTags: () => call<T.Tag[]>('get_tags'),
+  getRecurring: () => call<T.Recurring[]>('get_recurring'),
+  getHoldings: () => call<T.Holding[]>('get_holdings'),
+  getInvTxns: () => call<T.InvTxn[]>('get_inv_txns'),
+  getDebtTerms: () => call<T.DebtTerms[]>('get_debt_terms'),
+  getNotifications: () => call<T.Notification[]>('get_notifications'),
+  getDocs: <B>(kind: T.DocKind) => call<T.Doc<B>[]>('get_docs', { kind }),
+  getRules: () => call<T.Rule[]>('get_rules'),
+  getSplits: (id: number) => call<[number, number | null, number, string | null][]>('get_splits', { id }),
+  getAttachments: (txnId: number) => call<[number, string, string, number][]>('get_attachments', { txnId }),
+  getAttachment: (id: number) => call<ArrayBuffer>('get_attachment', { id }),
+
+  saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
+  deleteDoc: (id: string) => call<void>('delete_doc', { id }),
+
+  setCategory: (ids: Ids, category: number, scope: T.Scope) => call<number>('set_category', { ids, category, scope }),
+  resetCategory: (ids: Ids) => call<void>('reset_category', { ids }),
+  setKind: (ids: Ids, kind: T.TxnKind | null) => call<void>('set_kind', { ids, kind }),
+  setMerchant: (ids: Ids, name: string | null) => call<void>('set_merchant', { ids, name }),
+  setNotes: (id: number, notes: string) => call<void>('set_notes', { id, notes }),
+  setExcluded: (ids: Ids, excluded: boolean) => call<void>('set_excluded', { ids, excluded }),
+  setTags: (ids: Ids, add: Ids, remove: Ids) => call<void>('set_tags', { ids, add, remove }),
+  createTag: (name: string, color: string | null = null) => call<number>('create_tag', { name, color }),
+  deleteTag: (id: number) => call<void>('delete_tag', { id }),
+  setSplits: (id: number, lines: T.SplitLine[]) => call<void>('set_splits', { id, lines }),
+  createTxn: (txn: T.ManualTxn) => call<number>('create_txn', { txn }),
+  editTxn: (id: number, txn: T.ManualTxn) => call<void>('edit_txn', { id, txn }),
+  deleteTxn: (id: number) => call<void>('delete_txn', { id }),
+  dismissReview: (ids: Ids, flag: string) => call<void>('dismiss_review', { ids, flag }),
+  decideTransfer: (id: number, confirm: boolean) => call<void>('decide_transfer', { id, confirm }),
+  linkTransfer: (a: number, b: number) => call<void>('link_transfer', { a, b }),
+  addAttachment: (txnId: number) => call<number | null>('add_attachment', { txnId }),
+  deleteAttachment: (id: number) => call<void>('delete_attachment', { id }),
+
+  createAccount: (account: T.NewAccount) => call<string>('create_account', { account }),
+  updateAccount: (id: string, patch: T.AccountPatch) => call<void>('update_account', { id, patch }),
+  setBalance: (id: string, date: string, balance: number) => call<void>('set_balance', { id, date, balance }),
+  deleteAccount: (id: string) => call<void>('delete_account', { id }),
+  saveDebtTerms: (terms: T.DebtTerms) => call<void>('save_debt_terms', { terms }),
+
+  createCategory: (name: string, parent: number | null, kind: T.Category['kind']) => call<number>('create_category', { name, parent, kind }),
+  updateCategory: (id: number, patch: T.CategoryPatch) => call<void>('update_category', { id, patch }),
+  deleteCategory: (id: number, moveTo: number) => call<void>('delete_category', { id, moveTo }),
+  renameMerchant: (id: number, name: string) => call<void>('rename_merchant', { id, name }),
+  mergeMerchants: (from: number, into: number) => call<void>('merge_merchants', { from, into }),
+  setMerchantCategory: (id: number, category: number | null) => call<void>('set_merchant_category', { id, category }),
+
+  saveRule: (rule: T.Rule) => call<number>('save_rule', { rule }),
+  deleteRule: (id: number) => call<void>('delete_rule', { id }),
+  previewRule: (conditions: unknown) => call<[number, number[]]>('preview_rule', { conditions }),
+  applyRules: () => call<void>('apply_rules'),
+
+  saveRecurring: (item: T.RecurringEdit) => call<number>('save_recurring', { item }),
+  deleteRecurring: (id: number) => call<void>('delete_recurring', { id }),
+  detectRecurring: () => call<number>('detect_recurring'),
+  markRead: (ids: Ids | null) => call<void>('mark_read', { ids }),
+}
