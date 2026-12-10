@@ -17,9 +17,6 @@ pub const WARN_AT: u32 = 8;
 pub struct Usage {
     /// Production Items ever created here. Only goes up.
     pub production_items: u32,
-    /// Institutions connected in Production (to warn about creating a duplicate).
-    #[serde(default)]
-    pub institutions: Vec<String>,
 }
 
 fn file(paths: &AppPaths) -> PathBuf {
@@ -35,14 +32,10 @@ pub fn load(paths: &AppPaths) -> Usage {
 }
 
 /// Counts a new Production Item.
-pub fn record(paths: &AppPaths, institution_id: Option<&str>) -> crate::Result<Usage> {
+/// The file is outside the encrypted database, so it holds the count and nothing else.
+pub fn record(paths: &AppPaths) -> crate::Result<Usage> {
     let mut u = load(paths);
     u.production_items += 1;
-    if let Some(i) = institution_id
-        && !u.institutions.iter().any(|x| x == i)
-    {
-        u.institutions.push(i.to_string());
-    }
     write_private(&file(paths), &serde_json::to_vec_pretty(&u).map_err(|e| crate::Error::Invalid(e.to_string()))?)?;
     Ok(u)
 }
@@ -67,12 +60,13 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let paths = AppPaths::under(d.path());
         paths.ensure().unwrap();
-        for i in 0..TRIAL_ITEMS {
+        for _ in 0..TRIAL_ITEMS {
             check(&paths).unwrap();
-            record(&paths, Some(if i % 2 == 0 { "ins_1" } else { "ins_2" })).unwrap();
+            record(&paths).unwrap();
         }
         assert!(check(&paths).is_err(), "the 11th is refused");
-        let u = load(&paths);
-        assert_eq!((u.production_items, u.institutions.len()), (TRIAL_ITEMS, 2));
+        assert_eq!(load(&paths).production_items, TRIAL_ITEMS);
+        let raw = std::fs::read_to_string(file(&paths)).unwrap();
+        assert!(!raw.contains("ins_"), "no bank identifiers outside the encrypted database: {raw}");
     }
 }

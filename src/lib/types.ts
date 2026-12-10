@@ -337,7 +337,7 @@ export interface PlaidStatus {
   configured: boolean
   clientIdHint: string | null
   items: PlaidItem[]
-  usage: { productionItems: number; institutions: string[] }
+  usage: { productionItems: number }
   trialItems: number
   warnAt: number
   /** Connections started in the browser whose result hasn’t been handled yet. */

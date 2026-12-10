@@ -253,7 +253,7 @@ async fn poll(
                 Ok(dup)
             })?;
             if env == Env::Production {
-                usage::record(&state.paths, institution_id.as_deref())?;
+                usage::record(&state.paths)?;
             }
             let (report, sync_error) = match sync_one(state, profile, c, &new_item).await {
                 Ok(r) => (Some(r), None),

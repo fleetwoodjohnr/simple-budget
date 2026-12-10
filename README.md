@@ -56,8 +56,10 @@ Download from the [releases page](https://github.com/fleetwoodjohnr/simple-budge
 The installers aren't signed with an OS code-signing certificate:
 
 * **Windows** SmartScreen may say the publisher is unknown: choose *More info → Run anyway*.
-* **macOS** builds are ad-hoc signed and not notarized. Open the app once with right-click → *Open*,
-  or run `xattr -dr com.apple.quarantine "/Applications/Simple Budget.app"`.
+* **macOS** builds are ad-hoc signed and not notarized, so macOS refuses the first launch. On macOS 15
+  and later, open System Settings → Privacy & Security and choose *Open Anyway* for Simple Budget
+  (on earlier versions, right-click the app and choose *Open*). Or run
+  `xattr -dr com.apple.quarantine "/Applications/Simple Budget.app"`.
 
 Instead, every release is signed with the project's minisign key. Check a download before running it:
 

@@ -107,8 +107,9 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
 
 * Anything running as your user (malware, a remote-access tool) can read the window while the app is
   unlocked, and can read the keychain if you use keychain mode or biometrics.
-* The app can't wipe everything from the webview's memory on lock; it drops its references and the
-  JavaScript engine frees them later.
+* The app can't wipe everything from memory on lock. The key is zeroized, but decrypted database pages
+  in SQLite's cache are freed rather than overwritten (SQLCipher's `cipher_memory_security` is off
+  because it slows every query), and the window's JavaScript engine frees data on its own schedule.
 * A screen lock without sleep is noticed only by the inactivity timer.
 * `cargo audit` reports no vulnerabilities as of December 2026. It warns that some dependencies of
   Tauri's Linux stack are unmaintained (`proc-macro-error`, `zbus_names`, `zvariant`) or have an

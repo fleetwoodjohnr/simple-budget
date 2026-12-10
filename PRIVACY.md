@@ -13,7 +13,7 @@ Your financial data stays in an encrypted database on your computer ([SECURITY.m
 | **Links you click** (help pages, the Plaid dashboard, the releases page) | When you click them | Opened in your web browser, like any link. |
 
 That's all. The fonts are bundled and nothing loads from the web inside the app window. The demo
-profile never connects to anything.
+profile never connects to Plaid.
 
 Your data is never sent to an AI service, and Simple Budget never shares or sells anything: there's
 nothing on our side to share. The categorization, recurring detection, budget suggestions and
