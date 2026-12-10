@@ -233,6 +233,20 @@ pub fn detect(conn: &Connection, today: NaiveDate) -> Result<usize> {
             &format!("A payment for {name} was expected around {due}."),
         )?;
     }
+
+    // Confirmed bills and subscriptions due in the next three days.
+    for (id, name, due, amount) in upcoming(conn, today, today + chrono::Duration::days(3))? {
+        let confirmed: bool = conn.query_row("SELECT status = 'confirmed' FROM recurring WHERE id = ?1", [id], |r| r.get(0))?;
+        if confirmed && amount < 0 {
+            notify(
+                conn,
+                "upcoming_payment",
+                &format!("upcoming:{id}:{due}"),
+                &format!("{name} is due {}", if due == today { "today".to_string() } else { format!("on {}", due.format("%b %-d")) }),
+                &format!("About {} is expected to leave your account.", money(amount)),
+            )?;
+        }
+    }
     Ok(found)
 }
 
@@ -313,5 +327,14 @@ mod tests {
         assert!(titles.iter().any(|t| t == "Netflix went up"), "{titles:?}");
         let up = upcoming(&conn, d("2026-06-20"), d("2026-08-31")).unwrap();
         assert_eq!(up.iter().map(|u| u.2.to_string()).collect::<Vec<_>>(), vec!["2026-07-05", "2026-08-05"]);
+        // Due soon: only once confirmed, and once per due date.
+        detect(&conn, d("2026-07-03")).unwrap();
+        let soon =
+            || -> i64 { conn.query_row("SELECT count(*) FROM notification WHERE kind = 'upcoming_payment'", [], |r| r.get(0)).unwrap() };
+        assert_eq!(soon(), 0);
+        conn.execute("UPDATE recurring SET status = 'confirmed'", []).unwrap();
+        detect(&conn, d("2026-07-03")).unwrap();
+        detect(&conn, d("2026-07-04")).unwrap();
+        assert_eq!(soon(), 1);
     }
 }

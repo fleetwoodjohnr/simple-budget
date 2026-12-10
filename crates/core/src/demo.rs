@@ -472,6 +472,8 @@ pub fn install(conn: &mut Connection, today: NaiveDate, scale: u32) -> Result<()
     tx.execute("UPDATE account SET balance_source = 'manual', liquid = 0 WHERE provider_id = 'demo-home'", [])?;
     tx.execute("UPDATE account SET liquid = 0 WHERE type IN ('investment', 'loan', 'property')", [])?;
     crate::recurring::detect(&tx, today)?;
+    // Someone who has used the app a while has confirmed most series; two newer ones are left to review.
+    tx.execute("UPDATE recurring SET status = 'confirmed' WHERE id NOT IN (SELECT id FROM recurring WHERE kind = 'subscription' ORDER BY id DESC LIMIT 2)", [])?;
     // A monthly budget in the shape the Budgets page stores (src/lib/budget.ts), started 6 months back
     // so rollover and averages have history.
     let line = |key: &str, amount: i64, fixed: bool, rollover: bool| -> Result<serde_json::Value> {

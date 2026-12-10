@@ -59,7 +59,7 @@ export function useChartData(): ChartData | null {
   }, [docs, version])
 }
 
-function EChart({ opt }: { opt: Option }) {
+export function EChart({ opt }: { opt: Option }) {
   const el = useRef<HTMLDivElement>(null)
   const inst = useRef<echarts.ECharts | null>(null)
   useEffect(() => {

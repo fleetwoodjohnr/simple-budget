@@ -172,6 +172,32 @@ try:
     assert not any(l.split(",")[1].startswith(("=", "+", "@")) for l in lines[1:] if "," in l)
     no_error_toast("reports")
 
+    # Recurring and subscriptions: totals, the next 30 days, a series' payment history.
+    s.click("//nav//button[contains(.,'Recurring')]")
+    s.wait("//h1[.='Recurring']")
+    s.wait("//p[.='Money out per month']/following-sibling::p[starts-with(.,'$')]")
+    s.shot("15-recurring")
+    s.click("(//table//tbody//tr//button)[1]")
+    s.wait("//*[contains(.,'Payments (')]")
+    s.keys(ESCAPE)
+    s.click("//nav//button[contains(.,'Subscriptions')]")
+    s.wait("//h1[.='Subscriptions']")
+    s.wait("//p[.='Per year']/following-sibling::p[starts-with(.,'$')]")
+    no_error_toast("recurring")
+
+    # Cash flow: the forecast, its calendar, and a what-if compared side by side.
+    s.click("//nav//button[contains(.,'Cash Flow')]")
+    s.wait("//h1[.='Cash Flow']")
+    s.wait("//*[.='Projected cash']/ancestor::section//canvas")
+    s.wait("//p[contains(.,'Calendar')] | //h2[contains(.,'Calendar')]")
+    s.click("//button[contains(.,'Salary up 5%')]")
+    s.click("//button[.='Save and compare']")
+    s.wait("//th[.='Salary up 5%']")
+    time.sleep(1)
+    no_error_toast("cashflow")
+    s.js("document.querySelector('h1').scrollIntoView()")
+    s.shot("16-cashflow")
+
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//h1[.='Settings']")
     s.shot("05-settings")

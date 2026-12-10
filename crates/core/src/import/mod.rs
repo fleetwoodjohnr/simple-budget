@@ -756,6 +756,8 @@ pub fn commit(conn: &mut Connection, p: &Pending, m: Option<&Mapping>, targets: 
             }
         }
     }
+    // New history can reveal (or update) bills and subscriptions, as after a bank sync.
+    crate::recurring::detect(&tx, crate::today())?;
     tx.commit()?;
     Ok(Imported { report, likely_skipped, invalid: bad.len(), accounts: accounts.into_iter().flatten().collect() })
 }
