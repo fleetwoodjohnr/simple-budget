@@ -1,0 +1,181 @@
+name: Release
+# A tag vX.Y.Z publishes a stable release; vX.Y.Z-beta.N a beta (prerelease).
+# Secrets: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the minisign release
+# key); its public half is committed as src-tauri/updater.pub. No OS code-signing certificates:
+# macOS builds are ad-hoc signed and Windows builds unsigned; the minisign signatures and
+# SHA256SUMS.minisig are the trust root. See BUILDING.md.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+# Third-party actions are pinned to commit SHAs (the tag is in the comment).
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, build: linux-x86_64, bundles: 'appimage,deb,rpm' }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, build: linux-aarch64, bundles: 'appimage,deb,rpm' }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc, build: windows-x86_64, bundles: 'nsis,msi' }
+          # WiX (MSI) doesn't build for ARM64, so Windows on ARM gets the NSIS installer only.
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, build: windows-aarch64, bundles: nsis }
+          - { os: macos-15, target: universal-apple-darwin, build: darwin-universal, bundles: 'app,dmg' }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target == 'universal-apple-darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libfuse2 file
+      - run: npm ci
+      - run: node scripts/check-version.mjs
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+      - run: npm test
+      - run: cargo test --workspace --locked
+      - run: node scripts/release-config.mjs > release.conf.json
+      - run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config release.conf.json -- --locked
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Test-only hooks are compiled out
+        run: |
+          bin=target/${{ matrix.target }}/release/simple-budget
+          [ -f "$bin" ] || bin="$bin.exe"
+          if grep -a -q -e SIMPLE_BUDGET_E2E_SAVE -e SIMPLE_BUDGET_E2E_PICK "$bin"; then echo "test hooks found in $bin"; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.build }}
+          if-no-files-found: error
+          path: |
+            target/${{ matrix.target }}/release/bundle/**/*.AppImage
+            target/${{ matrix.target }}/release/bundle/**/*.deb
+            target/${{ matrix.target }}/release/bundle/**/*.rpm
+            target/${{ matrix.target }}/release/bundle/**/*-setup.exe
+            target/${{ matrix.target }}/release/bundle/**/*.msi
+            target/${{ matrix.target }}/release/bundle/**/*.app.tar.gz
+            target/${{ matrix.target }}/release/bundle/**/*.dmg
+            target/${{ matrix.target }}/release/bundle/**/*.sig
+
+  # Arch Linux package from the x86_64 .deb (same binary), with the checksum filled in.
+  arch:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: dl
+      - run: packaging/arch/build.sh "$(find dl -name '*.deb' | head -n 1)" out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch-x86_64
+          if-no-files-found: error
+          path: out/*
+
+  flatpak:
+    needs: build
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: dl
+      - run: cp "$(find dl -name '*.deb' | head -n 1)" packaging/flatpak/simple-budget.deb
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          bundle: Simple.Budget_${{ github.ref_name }}_x86_64.flatpak
+          manifest-path: packaging/flatpak/dev.simplebudget.desktop.yml
+          upload-artifact: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-x86_64
+          if-no-files-found: error
+          path: '*.flatpak'
+
+  publish:
+    # Arch and Flatpak packages are extras: their failure doesn't hold back the release.
+    needs: [build, arch, flatpak]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+      - name: Check signatures, write update feeds and SHA256SUMS
+        run: node scripts/release-manifest.mjs release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Sign SHA256SUMS (verify with minisign -Vm SHA256SUMS -P <key in README>)
+        run: |
+          npx tauri signer sign release/SHA256SUMS > /dev/null
+          base64 -d release/SHA256SUMS.sig > release/SHA256SUMS.minisig
+          rm release/SHA256SUMS.sig
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: SBOMs
+        run: |
+          npm sbom --omit=dev --sbom-format cyclonedx > release/sbom-npm.cdx.json
+          cargo install cargo-cyclonedx --locked
+          cargo cyclonedx --format json
+          for f in $(git ls-files --others --exclude-standard -- '*.cdx.json'); do cp "$f" "release/sbom-cargo-$(basename "$f")"; done
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          beta=$([[ "$TAG" == *-* ]] && echo true || echo false)
+          gh release create "$TAG" --verify-tag --draft --title "Simple Budget $TAG" --notes-file RELEASE_NOTES.md --prerelease="$beta"
+          find release -type f ! -name beta.json -print0 | xargs -0 -n 1 gh release upload "$TAG"
+          if [ "$beta" = true ]; then gh release edit "$TAG" --draft=false; else gh release edit "$TAG" --draft=false --latest; fi
+          # The beta channel's feed lives on a fixed prerelease; stable releases update it too.
+          gh release view channel-beta > /dev/null 2>&1 || gh release create channel-beta --prerelease --title "Beta update feed" --notes "Holds beta.json for the app's beta update channel. Not a release; download from the releases above."
+          gh release upload channel-beta release/beta.json --clobber

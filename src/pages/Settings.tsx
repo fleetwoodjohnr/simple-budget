@@ -308,7 +308,7 @@ export function Settings() {
         <Profiles />
         <UpdatesCard />
         <Card title="About">
-          <Row title={`Simple Budget ${info.version}`} text="Local-first and private: your financial data stays in an encrypted database on this computer. Nothing is sent anywhere except to your bank connection provider when you connect a bank.">
+          <Row title={`Simple Budget ${info.version}`} text={`Local-first and private: your financial data stays in an encrypted database on this computer. The app talks to your bank connection provider (Plaid) only when you connect or sync a bank.${info.updates.configured ? ' Update checks ask GitHub for the newest version number; they send no financial data.' : ''}`}>
             <span />
           </Row>
         </Card>

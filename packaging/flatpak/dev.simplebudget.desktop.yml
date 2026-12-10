@@ -1,0 +1,27 @@
+# Flatpak, repackaged from the release's .deb (the same binary); the release workflow copies it
+# here as simple-budget.deb. Inside Flatpak the app doesn't update itself.
+id: dev.simplebudget.desktop
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: simple-budget
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --share=network # bank sync through Plaid, update checks
+  - --talk-name=org.freedesktop.secrets # the system keychain
+modules:
+  - name: simple-budget
+    buildsystem: simple
+    sources:
+      - type: file
+        path: simple-budget.deb
+    build-commands:
+      - ar -x simple-budget.deb
+      - tar -xf data.tar.gz
+      - install -Dm755 usr/bin/simple-budget /app/bin/simple-budget
+      - install -Dm644 "usr/share/applications/Simple Budget.desktop" /app/share/applications/dev.simplebudget.desktop.desktop
+      - sed -i 's/^Icon=.*/Icon=dev.simplebudget.desktop/' /app/share/applications/dev.simplebudget.desktop.desktop
+      - for s in 32x32 128x128 256x256@2; do install -Dm644 usr/share/icons/hicolor/$s/apps/simple-budget.png /app/share/icons/hicolor/$s/apps/dev.simplebudget.desktop.png; done

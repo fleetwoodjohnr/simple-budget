@@ -1,0 +1,24 @@
+# Maintainer: Simple Budget contributors
+# Arch Linux package, repackaged from the release's .deb (the same binary). The release workflow
+# builds it with build.sh, which fills in the checksum; the published PKGBUILD has the real one.
+pkgname=simple-budget-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Private, local-first personal finance and budgeting'
+arch=('x86_64')
+url='https://github.com/fleetwoodjohnr/simple-budget'
+license=('MIT OR Apache-2.0')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
+optdepends=('org.freedesktop.secrets: keep the database key in the system keychain (otherwise an app password is required)')
+provides=('simple-budget')
+conflicts=('simple-budget')
+options=('!debug' '!strip') # the release binary as built
+source=("simple-budget-${pkgver}-x86_64.deb::${url}/releases/download/v${pkgver}/linux-x86_64-Simple.Budget_${pkgver}_amd64.deb"
+        "LICENSE-MIT-${pkgver}::${url}/raw/v${pkgver}/LICENSE-MIT")
+sha256sums=('SKIP'
+            'SKIP')
+
+package() {
+  bsdtar -xf data.tar.gz -C "$pkgdir"
+  install -Dm644 "LICENSE-MIT-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+}

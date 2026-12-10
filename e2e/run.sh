@@ -3,6 +3,7 @@
 # and a private D-Bus session (so no system keychain: the app must require a password, and the
 # test never touches your real keychain or data).
 #   e2e/run.sh
+#   E2E_APP=path/to/simple-budget e2e/run.sh    test a binary that's already built
 #   E2E_PERF=1 e2e/run.sh    timings on an optimized build with a ~100k-transaction demo (e2e/perf.py)
 # Needs: tauri-driver (cargo install tauri-driver), WebKitWebDriver, Xvfb, dbus-run-session, python3, `npm ci`.
 set -eu
@@ -10,7 +11,9 @@ cd "$(dirname "$0")/.."
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 fix=$(mktemp -d "${TMPDIR:-/tmp}/simple-budget-e2e.XXXXXX")
 mkdir -p "$fix/home" "$fix/saved"
-if [ -n "${E2E_PERF:-}" ]; then
+if [ -n "${E2E_APP:-}" ]; then   # an already built binary, e.g. a release build
+  app=$E2E_APP script=${E2E_SCRIPT:-e2e/smoke.py} scale=1
+elif [ -n "${E2E_PERF:-}" ]; then
   npx tauri build --no-bundle >/dev/null
   app=target/release/simple-budget script=${E2E_SCRIPT:-e2e/perf.py} scale=120
 else
