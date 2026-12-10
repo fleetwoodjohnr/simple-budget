@@ -52,6 +52,7 @@ export const api = {
   getSplits: (id: number) => call<[number, number | null, number, string | null][]>('get_splits', { id }),
   getAttachments: (txnId: number) => call<[number, string, string, number][]>('get_attachments', { txnId }),
   getAttachment: (id: number) => call<ArrayBuffer>('get_attachment', { id }),
+  saveAttachment: (id: number) => call<boolean>('save_attachment', { id }),
 
   saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
   deleteDoc: (id: string) => call<void>('delete_doc', { id }),
@@ -90,7 +91,7 @@ export const api = {
 
   saveRule: (rule: T.Rule) => call<number>('save_rule', { rule }),
   deleteRule: (id: number) => call<void>('delete_rule', { id }),
-  previewRule: (conditions: unknown) => call<[number, number[]]>('preview_rule', { conditions }),
+  previewRule: (conditions: unknown) => call<[number, [number, string, string, number][]]>('preview_rule', { conditions }),
   applyRules: () => call<void>('apply_rules'),
 
   saveRecurring: (item: T.RecurringEdit) => call<number>('save_recurring', { item }),

@@ -3,11 +3,12 @@ import type { Page } from '../app/store'
 import { Overview } from './Overview'
 import { Accounts } from './Accounts'
 import { Settings } from './Settings'
+import { Transactions } from './Transactions'
 import { Pending } from './Pending'
 
 export const PAGE_VIEWS: Record<Page, ComponentType> = {
   overview: Overview,
-  transactions: Pending,
+  transactions: Transactions,
   accounts: Accounts,
   budgets: Pending,
   cashflow: Pending,

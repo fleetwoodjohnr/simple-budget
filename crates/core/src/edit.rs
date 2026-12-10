@@ -686,7 +686,12 @@ pub fn delete_rule(conn: &Connection, id: i64) -> Result<()> {
 }
 
 /// Transactions a draft rule would match (up to `limit`), without changing anything.
-pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: usize) -> Result<(usize, Vec<i64>)> {
+/// (id, date, merchant or description, amount)
+pub type Sample = (i64, String, String, i64);
+
+/// How many transactions a rule's conditions match, with the most recent `limit` of them as
+/// (id, date, merchant or description, amount).
+pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: usize) -> Result<(usize, Vec<Sample>)> {
     let rule = categorize::rules::compile(0, &conditions.to_string(), "{}")?;
     let mut st = conn.prepare(
         "SELECT t.id, t.description, m.name, t.amount, t.account_id, a.institution, t.kind, t.date, t.category_id
@@ -711,7 +716,7 @@ pub fn preview_rule(conn: &Connection, conditions: &serde_json::Value, limit: us
         if rule.matches(&ctx) {
             n += 1;
             if ids.len() < limit {
-                ids.push(r.get(0)?);
+                ids.push((r.get(0)?, date.clone(), merchant.clone().unwrap_or_else(|| desc.clone()), r.get(3)?));
             }
         }
     }
@@ -851,6 +856,50 @@ mod tests {
         assert_eq!(third, (shopping, "merchant".into()), "past auto-categorized ones follow");
         let second: i64 = conn.query_row("SELECT category_id FROM txn WHERE id = ?1", [ids[1]], |r| r.get(0)).unwrap();
         assert_eq!(second, household, "manual choices are never overridden");
+    }
+
+    #[test]
+    fn rule_precedence() {
+        let (_d, conn) = setup();
+        let src = |id: i64| -> (i64, String) {
+            conn.query_row("SELECT category_id, category_source FROM txn WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+        };
+        let ids: Vec<i64> =
+            conn.prepare("SELECT id FROM txn ORDER BY date").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        let (groceries, shopping, household, gifts) =
+            (cat(&conn, "groceries"), cat(&conn, "shopping"), cat(&conn, "household"), cat(&conn, "gifts"));
+        let merchant: i64 = conn.query_row("SELECT merchant_id FROM txn WHERE id = ?1", [ids[0]], |r| r.get(0)).unwrap();
+        // Merchant memory, a low and a high priority rule, and one manual choice all apply to Walmart.
+        set_merchant_category(&conn, merchant, Some(household)).unwrap();
+        set_category(&conn, &ids[..1], gifts, Scope::This).unwrap();
+        let rule = |name: &str, priority: i64, category: i64, cond: serde_json::Value| RuleView {
+            id: 0,
+            name: name.into(),
+            priority,
+            enabled: true,
+            conditions: cond,
+            actions: serde_json::json!({ "category": category }),
+        };
+        let low =
+            save_rule(&conn, &rule("low", 1, groceries, serde_json::json!({"field": "merchant", "op": "contains", "value": "walmart"})))
+                .unwrap();
+        let high = rule(
+            "high",
+            5,
+            shopping,
+            serde_json::json!({"all": [{"field": "merchant", "op": "is", "value": "Walmart"}, {"field": "amount", "op": "gt", "value": 8_000}]}),
+        );
+        let high_id = save_rule(&conn, &high).unwrap();
+        apply_rules_to_history(&conn).unwrap();
+        assert_eq!(src(ids[0]), (gifts, "manual".into()), "your own choice beats every rule");
+        assert_eq!(src(ids[1]), (shopping, "rule".into()), "the higher rule wins where both match, over merchant memory");
+        assert_eq!(src(ids[2]), (groceries, "rule".into()), "only the low rule matches $70");
+        save_rule(&conn, &RuleView { id: high_id, enabled: false, ..high }).unwrap();
+        delete_rule(&conn, low).unwrap();
+        apply_rules_to_history(&conn).unwrap();
+        assert_eq!(src(ids[1]), (household, "merchant".into()), "without rules, merchant memory is next");
+        let (n, rows) = preview_rule(&conn, &serde_json::json!({"field": "amount", "op": "between", "value": [7_000, 9_000]}), 1).unwrap();
+        assert_eq!((n, rows.len(), rows[0].3), (2, 1, -7_000), "counts every match, samples the latest");
     }
 
     #[test]

@@ -285,6 +285,13 @@ export function Settings() {
     <Page title="Settings">
       <div className="flex max-w-[760px] flex-col gap-3">
         <ConnectionsCard />
+        <Card title="Organizing">
+          <div className="flex flex-wrap gap-2">
+            <Btn onClick={() => set({ dialog: { kind: 'categories' } })}>Categories…</Btn>
+            <Btn onClick={() => set({ dialog: { kind: 'merchants' } })}>Merchants…</Btn>
+            <Btn onClick={() => set({ dialog: { kind: 'rules' } })}>Rules…</Btn>
+          </div>
+        </Card>
         <Security />
         <Appearance />
         <Profiles />

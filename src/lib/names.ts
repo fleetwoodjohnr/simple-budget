@@ -1,4 +1,4 @@
-import type { Account, Category } from './types'
+import type { Account, Category, TxnKind } from './types'
 
 export interface CategoryIndex {
   byId: Map<number, Category>
@@ -46,3 +46,18 @@ export const ACCOUNT_GROUPS: { kind: Account['kind'][]; label: string }[] = [
 ]
 
 export const accountLabel = (a: Account) => [a.institution, a.mask && `••${a.mask}`].filter(Boolean).join(' · ')
+
+export const KIND_LABEL: Record<TxnKind, string> = {
+  income: 'Income',
+  expense: 'Expense',
+  refund: 'Refund',
+  reimbursement: 'Reimbursement',
+  transfer: 'Transfer',
+  cc_payment: 'Card payment',
+  inv_contribution: 'Investment contribution',
+  inv_withdrawal: 'Investment withdrawal',
+  debt_principal: 'Loan principal',
+  interest: 'Interest',
+  asset_purchase: 'Asset purchase',
+  adjustment: 'Adjustment',
+}

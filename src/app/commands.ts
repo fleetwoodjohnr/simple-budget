@@ -117,6 +117,9 @@ for (const [page, m] of Object.entries(PAGE_META)) {
 
 def({ id: 'app.lock', label: 'Lock Simple Budget', global: true, needsOpen: true, keywords: 'secure close', run: () => lock() })
 def({ id: 'data.reload', label: 'Reload data', needsOpen: true, keywords: 'refresh', run: () => reload() })
+def({ id: 'data.rules', label: 'Rules…', needsOpen: true, keywords: 'categorize automatic auto category', run: () => set({ dialog: { kind: 'rules' } }) })
+def({ id: 'data.categories', label: 'Categories…', needsOpen: true, keywords: 'rename subcategory', run: () => set({ dialog: { kind: 'categories' } }) })
+def({ id: 'data.merchants', label: 'Merchants…', needsOpen: true, keywords: 'rename merge payee', run: () => set({ dialog: { kind: 'merchants' } }) })
 def({ id: 'data.import', label: 'Import transactions from a file…', needsOpen: true, keywords: 'csv excel xlsx ofx qfx json bank statement', run: () => set({ dialog: { kind: 'import' } }) })
 def({ id: 'view.theme', label: 'Toggle dark mode', global: true, keywords: 'light theme', run: () => applyTheme(get().dark ? 'light' : 'dark') })
 def({

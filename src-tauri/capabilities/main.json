@@ -72,6 +72,7 @@
     "allow-set-setting",
     "allow-add-attachment",
     "allow-get-attachment",
+    "allow-save-attachment",
     "allow-plaid-status",
     "allow-plaid-save-keys",
     "allow-plaid-forget-keys",

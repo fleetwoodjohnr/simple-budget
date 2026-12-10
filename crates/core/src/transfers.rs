@@ -125,9 +125,11 @@ pub fn add_flag(conn: &Connection, id: i64, flag: &str) -> Result<()> {
     Ok(())
 }
 
+/// Removes one review flag, or every flag with `"all"`.
 pub fn remove_flag(conn: &Connection, id: i64, flag: &str) -> Result<()> {
     let review: Option<String> = conn.query_row("SELECT review FROM txn WHERE id = ?1", [id], |r| r.get(0))?;
-    let flags: Vec<&str> = review.as_deref().unwrap_or_default().split(',').filter(|f| !f.is_empty() && *f != flag).collect();
+    let flags: Vec<&str> =
+        review.as_deref().unwrap_or_default().split(',').filter(|f| !f.is_empty() && *f != flag && flag != "all").collect();
     let v = if flags.is_empty() { None } else { Some(flags.join(",")) };
     conn.execute("UPDATE txn SET review = ?2 WHERE id = ?1", params![id, v])?;
     Ok(())

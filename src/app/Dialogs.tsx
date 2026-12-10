@@ -7,6 +7,8 @@ import { PAGE_META } from './pages'
 import { Btn, IconBtn, Kbd, Modal, cx, inputCls } from '../ui'
 import { ConnectBankDialog, PlaidSetupDialog } from './bank'
 import { ImportDialog } from './importer'
+import { RulesDialog } from './rules'
+import { CategoriesDialog, MerchantsDialog } from './organize'
 
 export const close = () => flushSync(() => set({ dialog: null }))
 
@@ -28,6 +30,12 @@ export function Dialogs() {
       return <ConnectBankDialog key={d.itemId ?? 'new'} itemId={d.itemId} />
     case 'import':
       return <ImportDialog />
+    case 'rules':
+      return <RulesDialog />
+    case 'categories':
+      return <CategoriesDialog />
+    case 'merchants':
+      return <MerchantsDialog />
   }
 }
 

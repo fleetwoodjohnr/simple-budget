@@ -52,6 +52,9 @@ export type Dialog =
   | { kind: 'plaid-setup' }
   | { kind: 'connect-bank'; itemId?: string }
   | { kind: 'import' }
+  | { kind: 'rules' }
+  | { kind: 'categories' }
+  | { kind: 'merchants' }
 
 export interface Toast {
   id: number

@@ -78,7 +78,7 @@ commands! {
 
     save_rule(rule: RuleView) -> i64 = |c| edit::save_rule(c, &rule);
     delete_rule(id: i64) -> () = |c| edit::delete_rule(c, id);
-    preview_rule(conditions: serde_json::Value) -> (usize, Vec<i64>) = |c| edit::preview_rule(c, &conditions, 200);
+    preview_rule(conditions: serde_json::Value) -> (usize, Vec<edit::Sample>) = |c| edit::preview_rule(c, &conditions, 20);
     apply_rules() -> () = |c| edit::apply_rules_to_history(c);
 
     save_recurring(item: RecurringEdit) -> i64 = |c| edit::save_recurring(c, &item);
@@ -118,6 +118,17 @@ pub async fn add_attachment(app: tauri::AppHandle, state: State<'_, AppState>, t
     let bytes = std::fs::read(&path)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     state.with(|s| Ok(Some(edit::add_attachment(&s.conn, txn_id, &name, &bytes)?)))
+}
+
+/// Saves a copy of a receipt where the user chooses (PDFs can't be shown inside the app).
+#[tauri::command]
+pub async fn save_attachment(app: tauri::AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<bool> {
+    let (name, _, bytes) = state.with(|s| Ok(edit::attachment(&s.conn, id)?))?;
+    let Some(file) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
+        return Ok(false);
+    };
+    std::fs::write(file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?, bytes)?;
+    Ok(true)
 }
 
 /// The receipt's bytes, for display as a blob URL.
