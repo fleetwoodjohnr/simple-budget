@@ -442,6 +442,24 @@ export interface Imported {
   accounts: string[]
 }
 
+export interface BackupInfo {
+  profile: Profile
+  createdAt: string
+  appVersion: string
+  schema: number
+  connections: boolean
+  transactions: number
+}
+
+export interface BackupSchedule {
+  /** 0 = off. */
+  everyDays: 0 | 1 | 7 | 30
+  dir: string | null
+  keep: number
+  hasPassword: boolean
+  last: string | null
+}
+
 export interface ExportTable {
   columns: { label: string; type: 'text' | 'date' | 'money' | 'number' | 'percent' }[]
   rows: (string | number | boolean | null)[][]

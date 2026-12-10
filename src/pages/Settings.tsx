@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { KeyRound, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { lock, refreshInfo, set, toast, useApp, openData } from '../app/store'
+import { lock, refreshInfo, reload, set, toast, useApp, openData } from '../app/store'
 import { PROFILE_LABEL } from '../app/Lock'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 import { api, errorMessage } from '../lib/ipc'
-import type { AppConfig } from '../lib/types'
+import type { AppConfig, BackupInfo, BackupSchedule } from '../lib/types'
+import { dateLabel, today as todayFn } from '../lib/finance'
 import { Btn, Field, Modal, Segmented, Switch, inputCls } from '../ui'
 import { Card, Page } from '../ui/page'
 import { ConnectionsCard } from '../app/bank'
@@ -293,6 +294,7 @@ export function Settings() {
           </div>
         </Card>
         <Security />
+        <Backups />
         <Appearance />
         <Profiles />
         <Card title="About">
@@ -303,4 +305,275 @@ export function Settings() {
       </div>
     </Page>
   )
+}
+
+const EVERY: Record<BackupSchedule['everyDays'], string> = { 0: 'Off', 1: 'Every day', 7: 'Every week', 30: 'Every month' }
+
+function Backups() {
+  const version = useApp((s) => s.data?.version)
+  const [sched, setSched] = useState<BackupSchedule | null>(null)
+  const [dialog, setDialog] = useState<'create' | 'auto' | { file: string } | null>(null)
+  useEffect(() => void api.backupSchedule().then(setSched, () => {}), [version, dialog])
+  const restore = async () => {
+    try {
+      const file = await api.backupPick()
+      if (file) setDialog({ file })
+    } catch (e) {
+      toast(errorMessage(e), 'error')
+    }
+  }
+  return (
+    <Card title="Backups">
+      <Row title="Back up now" text="An encrypted copy of this profile, locked with a password you choose. Keep the password safe: without it the backup can’t be opened.">
+        <Btn onClick={() => setDialog('create')}>Back up…</Btn>
+      </Row>
+      <Row title="Restore from a backup" text="Replaces everything in this profile with the backup’s data. A copy of your current data is kept in the profile’s backups folder first.">
+        <Btn onClick={() => void restore()}>Restore…</Btn>
+      </Row>
+      <Row
+        title="Automatic backups"
+        text={sched && sched.everyDays ? `${EVERY[sched.everyDays]} to ${sched.dir}, keeping the newest ${sched.keep}.${sched.last ? ` Last: ${dateLabel(sched.last.slice(0, 10), true)}.` : ''} Bank connections aren’t included.` : 'Off. Simple Budget can save a backup to a folder you choose, such as a synced or external drive.'}
+      >
+        <Btn onClick={() => setDialog('auto')}>Set up…</Btn>
+      </Row>
+      {dialog === 'create' && <CreateBackup close={() => setDialog(null)} />}
+      {dialog === 'auto' && sched && <AutoBackup sched={sched} close={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && <RestoreBackup file={dialog.file} close={() => setDialog(null)} />}
+    </Card>
+  )
+}
+
+function CreateBackup({ close }: { close: () => void }) {
+  const [pw, setPw] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [connections, setConnections] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    if (pw !== confirm) return setError('The passwords don’t match.')
+    setBusy(true)
+    setError(null)
+    try {
+      if (await api.backupCreate(pw, connections)) {
+        toast('Backup saved', 'success')
+        close()
+      } else setBusy(false)
+    } catch (e) {
+      setError(errorMessage(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && close()}
+      title="Back up this profile"
+      description="The backup is encrypted with this password, separately from your app password."
+      width={460}
+      footer={
+        <>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn variant="primary" disabled={busy || !pw} onClick={() => void run()}>
+            Save backup…
+          </Btn>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Backup password" hint="At least 8 characters.">
+          <input className={inputCls} type="password" autoComplete="new-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />
+        </Field>
+        <Field label="Confirm password">
+          <input className={inputCls} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </Field>
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-border px-3 py-2.5">
+          <div>
+            <p className="text-[13px] font-medium">Include bank connections</p>
+            <p className="mt-0.5 text-[12px] text-text-2">Your Plaid keys and bank access tokens, protected only by this backup’s password. Turn on only to move to another computer; otherwise restoring keeps the connections this profile already has.</p>
+          </div>
+          <Switch label="Include bank connections" checked={connections} onChange={setConnections} />
+        </div>
+        {error && (
+          <p role="alert" className="text-[12.5px] text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function RestoreBackup({ file, close }: { file: string; close: () => void }) {
+  const [pw, setPw] = useState('')
+  const [info, setInfo] = useState<BackupInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const step = async (f: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await f()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+    setBusy(false)
+  }
+  const check = () => step(async () => setInfo(await api.backupInspect(pw)))
+  const restore = () =>
+    step(async () => {
+      await api.backupRestore(pw)
+      await reload()
+      toast('Backup restored', 'success')
+      close()
+    })
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && close()}
+      title="Restore from a backup"
+      description={file}
+      width={480}
+      footer={
+        <>
+          <Btn onClick={close}>Cancel</Btn>
+          {info ? (
+            <Btn variant="danger" disabled={busy} onClick={() => void restore()}>
+              Replace my data
+            </Btn>
+          ) : (
+            <Btn variant="primary" disabled={busy || !pw} onClick={() => void check()}>
+              Check backup
+            </Btn>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Backup password">
+          <input
+            className={inputCls}
+            type="password"
+            autoComplete="off"
+            autoFocus
+            value={pw}
+            disabled={!!info}
+            onChange={(e) => setPw(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && pw && !info && void check()}
+          />
+        </Field>
+        {info && (
+          <div className="rounded-lg border border-border px-3 py-2.5 text-[12.5px]">
+            <p>
+              Made {dateLabel(info.createdAt.slice(0, 10), true)} by Simple Budget {info.appVersion}, from the “{PROFILE_LABEL[info.profile]}” profile. {info.transactions.toLocaleString()} transactions. Checked: the file is complete and undamaged.
+            </p>
+            <p className="mt-2 text-text-2">
+              {info.connections
+                ? 'It includes bank connections, which replace the ones this profile has now.'
+                : 'It doesn’t include bank connections: banks it shares with this profile keep their current connection; any others will need connecting again (on a Plaid Trial, each new connection uses one of your 10 Items).'}
+            </p>
+            <p className="mt-2 font-medium text-danger">Everything in this profile is replaced with the backup’s data. A copy of what’s there now is kept in the profile’s backups folder.</p>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-[12.5px] text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function AutoBackup({ sched, close }: { sched: BackupSchedule; close: () => void }) {
+  const [s, setS] = useState(sched)
+  const [pw, setPw] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    if (pw !== confirm) return setError('The passwords don’t match.')
+    try {
+      await api.setBackupSchedule(s, pw || null)
+      toast(s.everyDays ? 'Automatic backups are on' : 'Automatic backups are off', 'success')
+      close()
+      if (s.everyDays) void runDueBackup()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && close()}
+      title="Automatic backups"
+      description="Made while Simple Budget is open and unlocked. They don’t include bank connections."
+      width={480}
+      footer={
+        <>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn variant="primary" onClick={() => void save()}>
+            Save
+          </Btn>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="How often">
+          <select className={inputCls} value={s.everyDays} onChange={(e) => setS({ ...s, everyDays: Number(e.target.value) as BackupSchedule['everyDays'] })}>
+            {([0, 1, 7, 30] as const).map((d) => (
+              <option key={d} value={d}>
+                {EVERY[d]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {s.everyDays > 0 && (
+          <>
+            <Field label="Folder">
+              <div className="flex gap-2">
+                <input className={inputCls} readOnly value={s.dir ?? ''} placeholder="No folder chosen" />
+                <Btn onClick={() => void api.backupPickFolder().then((dir) => dir && setS({ ...s, dir }))}>Choose…</Btn>
+              </div>
+            </Field>
+            <Field label="Keep the newest" hint="Older automatic backups in that folder are deleted. Other files are never touched.">
+              <input className={inputCls} type="number" min={1} max={100} value={s.keep} onChange={(e) => setS({ ...s, keep: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })} />
+            </Field>
+            <Field label={sched.hasPassword ? 'New backup password (leave blank to keep the current one)' : 'Backup password'} hint="Stored inside your encrypted data so backups can run on their own. You need it to restore.">
+              <input className={inputCls} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            </Field>
+            {pw && (
+              <Field label="Confirm password">
+                <input className={inputCls} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              </Field>
+            )}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-[12.5px] text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Makes an automatic backup if one is due; a failure raises a notification (once a day). */
+async function runDueBackup() {
+  try {
+    const name = await api.backupRunDue()
+    if (name) toast(`Automatic backup saved: ${name}`, 'success')
+  } catch (e) {
+    await api.notify('backup', `backup-failed:${todayFn()}`, 'Automatic backup failed', errorMessage(e)).catch(() => {})
+  }
+}
+
+/** Checks for a due automatic backup when a profile opens, then every hour while it stays open. */
+export function useAutoBackup() {
+  const open = useApp((s) => (s.data ? s.profile : null))
+  useEffect(() => {
+    if (!open) return
+    void runDueBackup()
+    const t = setInterval(() => void runDueBackup(), 60 * 60 * 1000)
+    return () => clearInterval(t)
+  }, [open])
 }

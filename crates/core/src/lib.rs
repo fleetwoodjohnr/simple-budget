@@ -1,6 +1,7 @@
 //! Simple Budget core: everything that touches money or secrets lives here, behind the Tauri IPC
 //! boundary. The webview never sees a database key, a Plaid secret or an access token.
 
+pub mod backup;
 pub mod categorize;
 pub mod db;
 pub mod demo;
@@ -17,6 +18,7 @@ pub mod session;
 pub mod transfers;
 pub mod views;
 
+pub use chrono;
 pub use rusqlite;
 use serde::{Deserialize, Serialize};
 

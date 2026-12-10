@@ -57,6 +57,14 @@ export const api = {
   exportTransactions: (name: string, format: 'csv' | 'xlsx' | 'json', query: T.TxnQuery) => call<boolean>('export_transactions', { name, format, query }),
   /** Saves bytes made here (PNG, PDF, a dashboard file). The name goes in a header, so it's kept to plain ASCII. */
   saveExport: (name: string, bytes: Uint8Array) => call<boolean>('save_export', bytes, { 'x-name': name.replace(/[^\w .()-]+/g, '-').slice(0, 180) }),
+  backupCreate: (password: string, connections: boolean) => call<boolean>('backup_create', { password, connections }),
+  backupPick: () => call<string | null>('backup_pick'),
+  backupInspect: (password: string) => call<T.BackupInfo>('backup_inspect', { password }),
+  backupRestore: (password: string) => call<T.BackupInfo>('backup_restore', { password }),
+  backupSchedule: () => call<T.BackupSchedule>('backup_schedule'),
+  setBackupSchedule: (schedule: T.BackupSchedule, password: string | null) => call<void>('set_backup_schedule', { schedule, password }),
+  backupPickFolder: () => call<string | null>('backup_pick_folder'),
+  backupRunDue: () => call<string | null>('backup_run_due'),
 
   saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
   deleteDoc: (id: string) => call<void>('delete_doc', { id }),
@@ -102,7 +110,7 @@ export const api = {
   deleteRecurring: (id: number) => call<void>('delete_recurring', { id }),
   detectRecurring: () => call<number>('detect_recurring'),
   markRead: (ids: Ids | null) => call<void>('mark_read', { ids }),
-  notify: (kind: 'budget' | 'goal' | 'forecast', dedupe: string, title: string, body: string) => call<void>('notify', { kind, dedupe, title, body }),
+  notify: (kind: 'budget' | 'goal' | 'forecast' | 'backup', dedupe: string, title: string, body: string) => call<void>('notify', { kind, dedupe, title, body }),
 
   plaidStatus: () => call<T.PlaidStatus>('plaid_status'),
   plaidSaveKeys: (clientId: string, secret: string) => call<void>('plaid_save_keys', { clientId, secret }),

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use simple_budget_core::edit::{self, AccountPatch, CategoryPatch, ManualTxn, NewAccount, RecurringEdit, RuleView, Scope, SplitLine};
 use simple_budget_core::views::{self, DebtTermsView, Doc, TxnQuery};
-use simple_budget_core::{categorize, db, export, recurring, transfers};
+use simple_budget_core::{backup, categorize, db, export, recurring, transfers};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
@@ -154,10 +154,8 @@ fn save_bytes(app: &tauri::AppHandle, name: &str, bytes: &[u8]) -> CmdResult<boo
     if bytes.len() > MAX_EXPORT {
         return Err(CmdError::invalid("This export is too large."));
     }
-    // Debug builds only: the e2e test can't click through the native save dialog.
-    #[cfg(debug_assertions)]
-    if let Some(dir) = std::env::var_os("SIMPLE_BUDGET_E2E_SAVE") {
-        std::fs::write(std::path::Path::new(&dir).join(&name), bytes)?;
+    if let Some(dir) = e2e_dir() {
+        std::fs::write(dir.join(&name), bytes)?;
         return Ok(true);
     }
     let Some(file) = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]).blocking_save_file() else {
@@ -201,4 +199,104 @@ pub async fn export_transactions(
         .await
         .map_err(|e| CmdError::new("io", e.to_string()))??;
     save_bytes(&app, &name, &bytes)
+}
+
+// ---------- backups ----------
+
+/// Debug builds only: the e2e test can't click through native file dialogs.
+#[cfg(debug_assertions)]
+fn e2e_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("SIMPLE_BUDGET_E2E_SAVE").map(std::path::PathBuf::from)
+}
+#[cfg(not(debug_assertions))]
+fn e2e_dir() -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Writes an encrypted backup of the open profile where the user picks.
+#[tauri::command]
+pub async fn backup_create(app: tauri::AppHandle, state: State<'_, AppState>, password: String, connections: bool) -> CmdResult<bool> {
+    let password = secrecy::SecretString::from(password);
+    let profile = state.with(|s| Ok(s.profile))?;
+    let name = format!("simple-budget-{}-{}.{}", profile.as_str(), simple_budget_core::today(), backup::EXT);
+    let dest = match e2e_dir() {
+        Some(dir) => dir.join(&name),
+        None => {
+            let Some(file) =
+                app.dialog().file().set_file_name(&name).add_filter("Simple Budget backup", &[backup::EXT]).blocking_save_file()
+            else {
+                return Ok(false);
+            };
+            file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?
+        }
+    };
+    state.with(|s| Ok(backup::create(&s.conn, s.profile, &dest, &password, connections)?))?;
+    Ok(true)
+}
+
+/// Picks a backup file to restore; returns its name. The path stays in the backend.
+#[tauri::command]
+pub async fn backup_pick(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    let path = match e2e_dir() {
+        Some(dir) => std::fs::read_dir(dir)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == backup::EXT))
+            .max(),
+        None => {
+            app.dialog().file().add_filter("Simple Budget backup", &[backup::EXT]).blocking_pick_file().and_then(|f| f.into_path().ok())
+        }
+    };
+    let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+    *state.pending_restore() = path;
+    Ok(name)
+}
+
+fn picked(state: &AppState) -> CmdResult<std::path::PathBuf> {
+    state.pending_restore().clone().ok_or_else(|| CmdError::invalid("Choose a backup file first."))
+}
+
+/// Checks the picked backup's password and integrity, and says what it holds.
+#[tauri::command]
+pub async fn backup_inspect(state: State<'_, AppState>, password: String) -> CmdResult<backup::BackupInfo> {
+    Ok(backup::inspect(&picked(&state)?, &secrecy::SecretString::from(password))?)
+}
+
+/// Replaces the open profile's data with the picked backup (a copy of the current data is kept first).
+#[tauri::command]
+pub async fn backup_restore(state: State<'_, AppState>, password: String) -> CmdResult<backup::BackupInfo> {
+    let path = picked(&state)?;
+    let mut g = state.session();
+    let profile = g.as_ref().map(|s| s.profile).ok_or_else(|| CmdError::new("locked", "Simple Budget is locked."))?;
+    let info = backup::restore(&state.paths.profile_dir(profile), &mut g, &path, &secrecy::SecretString::from(password))?;
+    drop(g);
+    *state.pending_restore() = None;
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn backup_schedule(state: State<'_, AppState>) -> CmdResult<backup::Schedule> {
+    state.with(|s| Ok(backup::schedule(&s.conn)?))
+}
+
+#[tauri::command]
+pub async fn set_backup_schedule(state: State<'_, AppState>, schedule: backup::Schedule, password: Option<String>) -> CmdResult<()> {
+    let password = password.filter(|p| !p.is_empty()).map(secrecy::SecretString::from);
+    state.with(|s| Ok(backup::set_schedule(&s.conn, &schedule, password.as_ref())?))
+}
+
+#[tauri::command]
+pub async fn backup_pick_folder(app: tauri::AppHandle) -> CmdResult<Option<String>> {
+    if let Some(dir) = e2e_dir() {
+        return Ok(dir.to_str().map(String::from));
+    }
+    Ok(app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()).and_then(|p| p.to_str().map(String::from)))
+}
+
+/// Makes an automatic backup if one is due. Returns the file name when it made one.
+#[tauri::command]
+pub async fn backup_run_due(state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    state.with(|s| {
+        let made = backup::run_due(&s.conn, s.profile, simple_budget_core::chrono::Utc::now())?;
+        Ok(made.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())))
+    })
 }

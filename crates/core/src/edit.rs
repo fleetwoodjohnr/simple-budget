@@ -799,7 +799,7 @@ pub fn mark_notifications_read(conn: &Connection, ids: Option<&[i64]>) -> Result
 
 /// A notification raised by the frontend (budget thresholds). `dedupe` makes it fire once.
 pub fn add_notification(conn: &Connection, kind: &str, dedupe: &str, title: &str, body: &str) -> Result<()> {
-    if !matches!(kind, "budget" | "goal" | "forecast") || dedupe.len() > 200 || title.len() > 200 || body.len() > 1000 {
+    if !matches!(kind, "budget" | "goal" | "forecast" | "backup") || dedupe.len() > 200 || title.len() > 200 || body.len() > 1000 {
         return Err(Error::Invalid("That notification isn't allowed.".into()));
     }
     crate::recurring::notify(conn, kind, dedupe, title, body)

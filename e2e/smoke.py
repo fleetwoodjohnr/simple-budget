@@ -241,6 +241,31 @@ try:
     s.wait("//h1[.='Settings']")
     s.shot("05-settings")
 
+    # Backup, then restore it: password-checked, integrity-checked, data reloaded.
+    s.click("//button[.='Back up…']")
+    s.type_into("//div[@role='dialog']//label[contains(.,'Backup password')]//input", "e2e backup pw")
+    s.type_into("//div[@role='dialog']//label[contains(.,'Confirm password')]//input", "e2e backup pw")
+    s.click("//button[.='Save backup…']")
+    s.wait("//*[contains(text(),'Backup saved')]")
+    backups = [f for f in os.listdir(saved) if f.endswith(".sbbackup")]
+    assert len(backups) == 1, backups
+    assert b"Emergency fund" not in open(os.path.join(saved, backups[0]), "rb").read(), "backup isn't encrypted"
+    s.click("//button[.='Restore…']")
+    s.type_into("//div[@role='dialog']//label[contains(.,'Backup password')]//input", "wrong password")
+    s.click("//button[.='Check backup']")
+    s.wait("//div[@role='dialog']//p[@role='alert'][contains(.,'password')]")
+    s.type_into("//div[@role='dialog']//label[contains(.,'Backup password')]//input", "e2e backup pw")
+    s.click("//button[.='Check backup']")
+    s.wait("//*[contains(.,'Checked: the file is complete')]")
+    s.shot("21-restore")
+    s.click("//button[.='Replace my data']")
+    s.wait("//*[contains(text(),'Backup restored')]")
+    no_error_toast("restore")
+    s.click("//nav//button[contains(.,'Savings Goals')]")
+    s.wait("//section[@aria-label='New car']")
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.wait("//h1[.='Settings']")
+
     # Dark mode via its shortcut, palette via Ctrl+K.
     s.click("//button[@aria-label='Dark mode']")
     assert s.js("return document.documentElement.classList.contains('dark')")

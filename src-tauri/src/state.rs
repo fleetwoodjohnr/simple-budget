@@ -30,6 +30,8 @@ pub struct AppState {
     pub keyring_error: Option<String>,
     pub config: Mutex<AppConfig>,
     pub session: Mutex<Option<Session>>,
+    /// A backup file the user picked to restore; the path never goes to the window.
+    pub pending_restore: Mutex<Option<std::path::PathBuf>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -43,7 +45,7 @@ impl AppState {
             Err(e) => (None, Some(e.to_string())),
         };
         let config = std::fs::read(paths.config.join("app.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { paths, keyring, keyring_error, config: Mutex::new(config), session: Mutex::new(None) }
+        Self { paths, keyring, keyring_error, config: Mutex::new(config), session: Mutex::new(None), pending_restore: Mutex::new(None) }
     }
 
     pub fn keyring(&self) -> Option<&dyn Keyring> {
@@ -59,6 +61,10 @@ impl AppState {
         write_private(&self.paths.config.join("app.json"), &bytes)?;
         *lock(&self.config) = c;
         Ok(())
+    }
+
+    pub fn pending_restore(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
+        lock(&self.pending_restore)
     }
 
     pub fn session(&self) -> MutexGuard<'_, Option<Session>> {
