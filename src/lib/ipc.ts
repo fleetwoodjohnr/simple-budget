@@ -54,6 +54,7 @@ export const api = {
   getAttachment: (id: number) => call<ArrayBuffer>('get_attachment', { id }),
   saveAttachment: (id: number) => call<boolean>('save_attachment', { id }),
   exportTable: (name: string, format: 'csv' | 'xlsx' | 'json', table: T.ExportTable) => call<boolean>('export_table', { name, format, table }),
+  exportTransactions: (name: string, format: 'csv' | 'xlsx' | 'json', query: T.TxnQuery) => call<boolean>('export_transactions', { name, format, query }),
   /** Saves bytes made here (PNG, PDF, a dashboard file). The name goes in a header, so it's kept to plain ASCII. */
   saveExport: (name: string, bytes: Uint8Array) => call<boolean>('save_export', bytes, { 'x-name': name.replace(/[^\w .()-]+/g, '-').slice(0, 180) }),
 

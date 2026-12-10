@@ -75,6 +75,7 @@
     "allow-get-attachment",
     "allow-save-attachment",
     "allow-export-table",
+    "allow-export-transactions",
     "allow-save-export",
     "allow-plaid-status",
     "allow-plaid-save-keys",

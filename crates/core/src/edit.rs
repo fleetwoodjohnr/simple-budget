@@ -832,6 +832,22 @@ mod tests {
     }
 
     #[test]
+    fn exported_transactions_add_up_and_are_guarded() {
+        let (_d, conn) = setup();
+        let id: i64 = conn.query_row("SELECT id FROM txn WHERE amount = -15000", [], |r| r.get(0)).unwrap();
+        let line = |c: &str, a: i64, memo: &str| SplitLine { category_id: Some(cat(&conn, c)), amount: a, memo: Some(memo.into()) };
+        set_splits(&conn, id, &[line("groceries", -10_000, "=1+2"), line("household", -5_000, "soap")]).unwrap();
+        set_notes(&conn, id, "@SUM(A1:A9)").unwrap();
+        let t = crate::export::transactions(&conn, &crate::views::TxnQuery::default()).unwrap();
+        assert_eq!(t.rows.len(), 4, "one row per split line");
+        let csv = String::from_utf8(crate::export::write(&t, crate::export::ExportFormat::Csv).unwrap()).unwrap();
+        let total: i64 = csv.lines().skip(1).map(|l| l.split(',').nth(7).unwrap().replace('.', "").parse::<i64>().unwrap()).sum();
+        assert_eq!(total, -31_000, "{csv}");
+        assert!(csv.contains("'=1+2") && csv.contains("'@SUM(A1:A9)") && !csv.contains(",=1+2"), "{csv}");
+        assert!(csv.contains("Groceries") && csv.contains("WAL-MART #1234"), "{csv}");
+    }
+
+    #[test]
     fn walmart_split_must_reconcile() {
         let (_d, conn) = setup();
         let id: i64 = conn.query_row("SELECT id FROM txn WHERE amount = -15000", [], |r| r.get(0)).unwrap();

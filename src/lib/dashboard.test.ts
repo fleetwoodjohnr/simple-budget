@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_CALCS, COLS, TEMPLATES, parseDashboard, withDashboard } from './dashboard'
+import { BUILTIN_CALCS, COLS, REPORTS, TEMPLATES, parseDashboard, withDashboard } from './dashboard'
 import { KIND_LABEL } from './names'
 import { SOURCES } from './sources'
 
@@ -7,7 +7,7 @@ const fieldsOf = (src: string) => new Set([...SOURCES.find((s) => s.id === src)!
 
 describe('dashboards', () => {
   it('has the nine templates the spec lists', () => expect(TEMPLATES.length).toBe(9))
-  for (const t of TEMPLATES) {
+  for (const t of [...TEMPLATES, ...REPORTS]) {
     it(`${t.name}: valid fields, no overlaps, survives a save`, () => {
       const d = t.make()
       expect(parseDashboard(JSON.parse(JSON.stringify(d)))).toEqual(d)

@@ -5,8 +5,13 @@
 //! return could run as a formula when the file is opened, so it is prefixed with `'` (OWASP's
 //! advice). Numbers are written as numbers. Nothing here can see a secret: it only gets the table.
 
+use std::collections::HashMap;
+
+use rusqlite::{Connection, params_from_iter};
 use rust_xlsxwriter::{Format, Workbook};
 use serde::Deserialize;
+
+use crate::views::{self, TxnQuery};
 
 use crate::{Error, Result};
 
@@ -182,6 +187,97 @@ pub fn write(t: &Table, f: ExportFormat) -> Result<Vec<u8>> {
             wb.save_to_buffer().map_err(bad)
         }
     }
+}
+
+fn kind_label(k: &str) -> &str {
+    match k {
+        "income" => "Income",
+        "expense" => "Expense",
+        "refund" => "Refund",
+        "reimbursement" => "Reimbursement",
+        "transfer" => "Transfer",
+        "cc_payment" => "Card payment",
+        "inv_contribution" => "Investment contribution",
+        "inv_withdrawal" => "Investment withdrawal",
+        "debt_principal" => "Loan principal",
+        "interest" => "Interest",
+        "asset_purchase" => "Asset purchase",
+        "adjustment" => "Adjustment",
+        other => other,
+    }
+}
+
+/// Transactions with the same filters as the transactions page. A split transaction becomes one row
+/// per split line (its amount and category), so the Amount column adds up the same either way.
+pub fn transactions(conn: &Connection, q: &TxnQuery) -> Result<Table> {
+    let mut cats: HashMap<i64, (Option<i64>, String)> = HashMap::new();
+    for c in views::categories(conn)? {
+        cats.insert(c.id, (c.parent_id, c.name));
+    }
+    let path = |id: Option<i64>| -> String {
+        match id.and_then(|i| cats.get(&i)) {
+            None => "Uncategorized".into(),
+            Some((Some(p), name)) => format!("{} > {name}", cats.get(p).map(|x| x.1.as_str()).unwrap_or("?")),
+            Some((None, name)) => name.clone(),
+        }
+    };
+    let (where_sql, params) = views::txn_where(q);
+    let sql = format!(
+        "SELECT t.date, t.description, r.description, m.name, a.name, a.institution, t.kind, t.pending, t.notes,
+                COALESCE((SELECT group_concat(g.name, ', ') FROM txn_tag x JOIN tag g ON g.id = x.tag_id WHERE x.txn_id = t.id), ''),
+                t.excluded, COALESCE(s.amount, t.amount), CASE WHEN s.id IS NULL THEN t.category_id ELSE s.category_id END, s.id IS NOT NULL, s.memo
+         FROM txn t LEFT JOIN merchant m ON m.id = t.merchant_id LEFT JOIN txn_raw r ON r.id = t.raw_id
+              LEFT JOIN account a ON a.id = t.account_id LEFT JOIN split s ON s.txn_id = t.id
+         WHERE {where_sql} ORDER BY t.date, t.id, s.id"
+    );
+    let mut st = conn.prepare(&sql)?;
+    let text = |v: Option<String>| v.map(Cell::Text).unwrap_or(Cell::Null);
+    let rows = st
+        .query_map(params_from_iter(params.iter().map(|b| b.as_ref())), |r| {
+            let kind: String = r.get(6)?;
+            Ok(vec![
+                Cell::Text(r.get(0)?),
+                Cell::Text(r.get(1)?),
+                text(r.get(2)?),
+                text(r.get(3)?),
+                text(r.get(4)?),
+                text(r.get(5)?),
+                Cell::Text(kind_label(&kind).into()),
+                Cell::Num(r.get::<_, i64>(11)? as f64),
+                Cell::Text(path(r.get(12)?)),
+                Cell::Bool(r.get(13)?),
+                text(r.get(14)?),
+                text(r.get(8)?),
+                Cell::Text(r.get(9)?),
+                Cell::Bool(r.get(7)?),
+                Cell::Bool(r.get(10)?),
+            ])
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if rows.len() > MAX_ROWS {
+        return Err(Error::Invalid("This is more than a million rows. Narrow it down first.".into()));
+    }
+    let col = |label: &str, kind| Column { label: label.into(), kind };
+    Ok(Table {
+        columns: vec![
+            col("Date", ColType::Date),
+            col("Description", ColType::Text),
+            col("Bank description", ColType::Text),
+            col("Merchant", ColType::Text),
+            col("Account", ColType::Text),
+            col("Institution", ColType::Text),
+            col("Type", ColType::Text),
+            col("Amount", ColType::Money),
+            col("Category", ColType::Text),
+            col("Split line", ColType::Text),
+            col("Split memo", ColType::Text),
+            col("Notes", ColType::Text),
+            col("Tags", ColType::Text),
+            col("Pending", ColType::Text),
+            col("Excluded", ColType::Text),
+        ],
+        rows,
+    })
 }
 
 #[cfg(test)]

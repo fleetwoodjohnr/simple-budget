@@ -173,7 +173,8 @@ const dash = (tiles: Tile[]): Dashboard => ({ tiles, range: null, compare: null,
 const spendingByCategory = (range: Range['preset'] = 'this_month') => chart('donut', 'Spending by category', q('transactions', [{ field: 'category' }], [{ field: 'spending' }], range))
 const incomeVsExpenses = chart('bar', 'Income and spending', q('transactions', [month], [{ field: 'income' }, { field: 'spending' }], 'last_6'))
 const netWorthLine = chart('line', 'Net worth', q('networth', [month], [{ field: 'net' }], 'last_12'))
-const savingsRate = chart('kpi', 'Savings rate', q('transactions', [], [{ field: 'calc:savings_rate' }], 'this_month', { compare: 'prev_month' }))
+// A ratio over part of a month swings wildly (one paycheck in or not), so this one uses whole months.
+const savingsRate = chart('kpi', 'Savings rate last month', q('transactions', [], [{ field: 'calc:savings_rate' }], 'last_month', { compare: 'prev_month' }))
 
 export const TEMPLATES: { id: string; name: string; about: string; make: () => Dashboard }[] = [
   {
@@ -193,7 +194,7 @@ export const TEMPLATES: { id: string; name: string; about: string; make: () => D
           k(savingsRate),
           k(chart('kpi', 'Budget left', q('budgets', [], [{ field: 'remaining' }], 'all', { filters: [{ field: 'current', op: 'in', values: ['Yes'] }] }))),
           k(chart('kpi', 'Bills in the next 30 days', q('recurring', [], [{ field: 'amount' }], 'next_30', { filters: [{ field: 'direction', op: 'in', values: ['Money out'] }] }))),
-          k(kpi('Account balances', 'balances', 'balance', 'all')),
+          k(kpi('Total assets', 'networth', 'assets', 'all')),
           k(chart('kpi', 'Transactions this month', q('transactions', [], [{ field: 'txn' }], 'this_month'))),
           big(incomeVsExpenses),
           big(spendingByCategory()),
@@ -347,6 +348,60 @@ export const TEMPLATES: { id: string; name: string; about: string; make: () => D
       return { ...d, compare: 'prev_year' }
     },
   },
+]
+
+/** Reports: fixed layouts with a period, read like a statement and saved as PDF or data. */
+export const REPORTS: { id: string; name: string; about: string; range: Range['preset'] | null; make: () => Dashboard }[] = [
+  {
+    id: 'spending',
+    name: 'Spending',
+    about: 'Where the money went: by category, merchant and day.',
+    range: 'last_month',
+    make: () =>
+      dash(
+        layout([
+          k(chart('kpi', 'Spending', q('transactions', [], [{ field: 'spending' }], 'last_month'))),
+          k(chart('kpi', 'Income', q('transactions', [], [{ field: 'income' }], 'last_month'))),
+          k(chart('kpi', 'Saved', q('transactions', [], [{ field: 'savings' }], 'last_month'))),
+          k(chart('kpi', 'Essential spending', q('transactions', [], [{ field: 'essential_spending' }], 'last_month'))),
+          big(chart('donut', 'By category', q('transactions', [{ field: 'category' }], [{ field: 'spending' }], 'last_month')), 6, 6),
+          big(chart('hbar', 'Top merchants', q('transactions', [{ field: 'merchant' }], [{ field: 'spending' }], 'last_month', { limit: 15, filters: [{ field: 'merchant', op: 'not_in', values: ['(none)'] }] })), 6, 6),
+          big(chart('table', 'Categories in detail', q('transactions', [{ field: 'category' }, { field: 'subcategory' }], [{ field: 'spending' }, { field: 'txn' }], 'last_month', { filters: [{ field: 'type', op: 'in', values: ['Expense', 'Refund', 'Interest', 'Reimbursement'] }] })), 12, 5),
+          big(chart('calendar', 'By day', q('transactions', [{ field: 'date', grain: 'day' }], [{ field: 'spending' }], 'last_month')), 12, 4),
+        ]),
+      ),
+  },
+  {
+    id: 'cashflow',
+    name: 'Cash flow by month',
+    about: 'Income, spending, what was saved and the savings rate, month by month.',
+    range: 'last_12',
+    make: () =>
+      dash(
+        layout([
+          big(chart('bar', 'Income and spending', q('transactions', [month], [{ field: 'income' }, { field: 'spending' }], 'last_12')), 7, 5),
+          big(chart('line', 'Saved each month', q('transactions', [month], [{ field: 'savings' }], 'last_12')), 5, 5),
+          big(chart('table', 'Month by month', q('transactions', [month], [{ field: 'income' }, { field: 'spending' }, { field: 'savings' }, { field: 'calc:savings_rate' }], 'last_12')), 12, 5),
+        ]),
+      ),
+  },
+  {
+    id: 'merchants',
+    name: 'Merchants',
+    about: 'Every merchant you paid, how often and how much.',
+    range: 'last_3',
+    make: () =>
+      dash(
+        layout([
+          big(chart('treemap', 'Spending by merchant', q('transactions', [{ field: 'merchant' }], [{ field: 'spending' }], 'last_3', { filters: [{ field: 'merchant', op: 'not_in', values: ['(none)'] }] })), 12, 6),
+          big(chart('table', 'All merchants', q('transactions', [{ field: 'merchant' }, { field: 'category' }], [{ field: 'spending' }, { field: 'txn' }], 'last_3', { filters: [{ field: 'type', op: 'in', values: ['Expense', 'Refund'] }, { field: 'merchant', op: 'not_in', values: ['(none)'] }] })), 12, 5),
+        ]),
+      ),
+  },
+  ...['income', 'budget', 'networth', 'subscriptions', 'debt', 'investments', 'annual'].map((tid) => {
+    const t = TEMPLATES.find((x) => x.id === tid)!
+    return { id: t.id, name: t.name, about: t.about, range: null, make: t.make }
+  }),
 ]
 
 /** A new chart for the builder. */

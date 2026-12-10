@@ -124,16 +124,8 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
   const exportImage = async (kind: 'png' | 'pdf') => {
     if (!grid.current) return
     setBusy(true)
-    try {
-      const range = d.range ? PRESETS.find((p) => p.id === d.range!.preset)?.label : null
-      const { canvas, breaks } = await paint(grid.current, doc.name, [range && `Dates: ${range}`, `Made ${new Date().toLocaleDateString()}`].filter(Boolean).join(' · '))
-      const bytes = kind === 'png' ? await pngBytes(canvas) : await pdfBytes(canvas, breaks, navigator.language === 'en-US' ? 'letter' : 'a4')
-      if (await api.saveExport(fileName(doc.name, kind), bytes)) toast(kind === 'png' ? 'Image saved' : 'PDF saved', 'success')
-    } catch (e) {
-      toast(errorMessage(e), 'error')
-    } finally {
-      setBusy(false)
-    }
+    await saveImage(grid.current, doc.name, d.range, kind)
+    setBusy(false)
   }
   const exportFile = async () => {
     if (!data) return
@@ -146,15 +138,7 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       toast(errorMessage(e), 'error')
     }
   }
-  const exportData = async (t: Tile, format: 'csv' | 'xlsx' | 'json') => {
-    if (!data || !t.chart) return
-    try {
-      const r = runChart({ ...t.chart, query: { ...t.chart.query, limit: undefined } }, data, d)
-      if (await api.exportTable(fileName(t.chart.title || 'chart', format), format, toTable(r))) toast('Data exported', 'success')
-    } catch (e) {
-      toast(errorMessage(e), 'error')
-    }
-  }
+  const exportData = (t: Tile, format: 'csv' | 'xlsx' | 'json') => data && saveTileData(t, data, d, format)
   const duplicate = async () => {
     const copy = await api.saveDoc<unknown>({ id: '', kind: 'dashboard', name: `${doc.name} copy`.slice(0, 100), body: reid(d) })
     await onListChange?.(copy.id)
@@ -285,6 +269,29 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       )}
     </Page>
   )
+}
+
+/** Saves a dashboard or report as a picture or a PDF. */
+export async function saveImage(el: HTMLElement, title: string, range: Range | null, kind: 'png' | 'pdf') {
+  try {
+    const label = !range ? null : range.preset === 'custom' ? `${range.from} to ${range.to}` : PRESETS.find((p) => p.id === range.preset)?.label
+    const { canvas, breaks } = await paint(el, title, [label && `Dates: ${label}`, `Made ${new Date().toLocaleDateString()}`].filter(Boolean).join(' · '))
+    const bytes = kind === 'png' ? await pngBytes(canvas) : await pdfBytes(canvas, breaks, navigator.language === 'en-US' ? 'letter' : 'a4')
+    if (await api.saveExport(fileName(title, kind), bytes)) toast(kind === 'png' ? 'Image saved' : 'PDF saved', 'success')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  }
+}
+
+/** Saves one tile's data (all of it, not just what the chart shows). */
+export async function saveTileData(t: Tile, data: ChartData, d: Dashboard, format: 'csv' | 'xlsx' | 'json') {
+  if (!t.chart) return
+  try {
+    const r = runChart({ ...t.chart, query: { ...t.chart.query, limit: undefined } }, data, d)
+    if (await api.exportTable(fileName(t.chart.title || 'chart', format), format, toTable(r))) toast('Data exported', 'success')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  }
 }
 
 function NameDialog({ title, initial, close, done }: { title: string; initial: string; close: () => void; done: (name: string) => void }) {

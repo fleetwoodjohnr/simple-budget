@@ -75,6 +75,7 @@ const COMMANDS: &[&str] = &[
     "get_attachment",
     "save_attachment",
     "export_table",
+    "export_transactions",
     "save_export",
     "plaid_status",
     "plaid_save_keys",

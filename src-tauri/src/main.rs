@@ -90,6 +90,7 @@ fn main() {
             commands::data::get_attachment,
             commands::data::save_attachment,
             commands::data::export_table,
+            commands::data::export_transactions,
             commands::data::save_export,
             commands::plaid::plaid_status,
             commands::plaid::plaid_resume,

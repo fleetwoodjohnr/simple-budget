@@ -114,6 +114,14 @@ try:
     s.click("//button[.//span[.='Merchant']]")  # a click adds the field to the next shelf
     s.wait("//*[@data-shelf='color']//span[contains(.,'Merchant')]")
     s.click("//button[@aria-label='Remove Merchant']")
+    # Every chart type draws in the real webview (frozen prototypes and all).
+    for label, drawn in (("Bar", 1), ("Stacked bar", 1), ("Horizontal bar", 1), ("Line", 1), ("Area", 1), ("Pie", 1), ("Donut", 1), ("Scatter", 1), ("Waterfall", 1), ("Treemap", 1), ("Heatmap", 1), ("Calendar heatmap", 1), ("Sankey", 1), ("KPI card", 0), ("Gauge", 1), ("Progress bars", 0), ("Table", 0), ("Pivot table", 0), ("Histogram", 1)):
+        s.click(f"//button[@aria-pressed][span[.='{label}']]")
+        time.sleep(0.5)
+        assert not s.els("//*[contains(text(),'couldn’t be drawn')]"), f"{label} failed to draw"
+        if drawn:
+            s.wait("//div[@role='dialog']//canvas", 10)
+        no_error_toast(f"chart-{label}")
     s.click("//button[@aria-pressed and contains(.,'Donut')]")
     s.type_into("//label[contains(.,'Title')]//input | //input[@placeholder='Untitled chart']", "Spending mix")
     s.wait("//div[@role='dialog']//canvas")
@@ -140,6 +148,29 @@ try:
     s.wait("//*[contains(.,'Data exported')]")
     assert os.path.exists(os.path.join(saved, "Spending mix.xlsx"))
     no_error_toast("dashboard-export")
+
+    # Reports: a report with full-length tables as PDF, and every transaction as CSV.
+    s.click("//nav//button[contains(.,'Reports')]")
+    s.wait("//h1[.='Reports']")
+    s.wait("//section[@aria-label='Spending']//p[starts-with(.,'$')]")
+    s.click("//nav[@aria-label='Reports']//button[.='Cash flow by month']")
+    s.wait("//section[@aria-label='Month by month']//td[starts-with(.,'$')]")
+    time.sleep(1)
+    s.shot("14-report")
+    s.click("//button[.='Save as PDF']")
+    s.wait("//*[contains(.,'PDF saved')]")
+    assert os.path.getsize(os.path.join(saved, "Cash flow by month.pdf")) > 10000
+    s.js("document.querySelector(\"button[aria-label='Export Transactions']\").focus()")
+    s.keys(ENTER)
+    s.wait("//*[@role='menuitem' and .='CSV']")
+    s.keys(ENTER)
+    s.wait("//*[contains(.,'Transactions exported')]")
+    with open(os.path.join(saved, "Transactions.csv"), encoding="utf-8-sig") as f:
+        lines = f.read().splitlines()
+    assert lines[0].startswith("Date,Description,Bank description,Merchant,Account"), lines[0]
+    assert len(lines) > 500, len(lines)
+    assert not any(l.split(",")[1].startswith(("=", "+", "@")) for l in lines[1:] if "," in l)
+    no_error_toast("reports")
 
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//h1[.='Settings']")

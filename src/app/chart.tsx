@@ -1,7 +1,7 @@
 // Draws a chart spec: runs its query against the open profile's data and renders it with ECharts, or
 // as a KPI, progress bars, a table or a pivot table.
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart, GaugeChart, HeatmapChart, LineChart, PieChart, SankeyChart, ScatterChart, TreemapChart } from 'echarts/charts'
 import { AriaComponent, CalendarComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, VisualMapComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
@@ -83,14 +83,16 @@ function Kpi({ r }: { r: Result }) {
   const cmp = r.cols.findIndex((c) => c.of === m)
   const v = r.rows[0]?.[m] ?? null
   const before = cmp >= 0 ? (r.rows[0]?.[cmp] ?? null) : null
-  const change = typeof v === 'number' && typeof before === 'number' && before !== 0 ? (v - before) / Math.abs(before) : null
+  const pct = r.cols[m]?.type === 'percent'
+  // Percentages change by points; other values by percent of where they were.
+  const change = typeof v === 'number' && typeof before === 'number' ? (pct ? v - before : before !== 0 ? (v - before) / Math.abs(before) : null) : null
   const others = r.cols.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'measure' && x.i !== m && x.i !== cmp && x.c.of === undefined)
   return (
     <div className="flex h-full flex-col justify-center">
       <p className="truncate text-[24px] font-semibold tabular tracking-[-0.01em]">{v === null ? '—' : fmt(v, r.cols[m])}</p>
       {cmp >= 0 && (
         <p className="mt-0.5 truncate text-[12px] text-text-3">
-          {change !== null && <span className="mr-1 font-medium text-text-2">{`${change > 0 ? '▲' : '▼'} ${Math.abs(change * 100).toFixed(0)}%`}</span>}
+          {change !== null && <span className="mr-1 font-medium text-text-2">{`${change > 0 ? '▲' : change < 0 ? '▼' : ''} ${pct ? `${Math.abs(change * 100).toFixed(1)} pts` : `${Math.abs(change * 100).toFixed(0)}%`}`}</span>}
           {fmt(before, r.cols[m])} {r.cols[cmp].label.replace(/^.*\((.*)\)$/, '$1')}
         </p>
       )}
@@ -151,7 +153,7 @@ function Table({ r }: { r: Result }) {
             <tr key={k} className="border-b border-border last:border-0">
               {row.map((v, i) => (
                 <td key={i} className={cx('px-2 py-1', r.cols[i].kind === 'measure' ? 'text-right tabular' : 'max-w-[240px] truncate')}>
-                  {fmt(v, r.cols[i])}
+                  {v === null && r.cols[i].kind === 'measure' ? '—' : fmt(v, r.cols[i])}
                 </td>
               ))}
             </tr>
@@ -219,6 +221,20 @@ function Pivot({ r }: { r: Result }) {
   )
 }
 
+/** Keeps one chart that fails to draw from taking the page down with it. */
+class Contain extends Component<{ children: ReactNode; reset: string }, { failed: string | null }> {
+  state = { failed: null as string | null }
+  static getDerivedStateFromError() {
+    return { failed: 'x' }
+  }
+  componentDidUpdate(prev: { reset: string }) {
+    if (prev.reset !== this.props.reset && this.state.failed) this.setState({ failed: null })
+  }
+  render() {
+    return this.state.failed ? <p className="flex h-full items-center justify-center text-[12.5px] text-text-3">This chart couldn’t be drawn. Try another chart type.</p> : this.props.children
+  }
+}
+
 /** Runs and draws a chart. */
 export const ChartView = memo(function ChartView({ spec, data, dash, title = true }: { spec: ChartSpec; data: ChartData; dash?: Pick<Dashboard, 'range' | 'compare' | 'accounts' | 'categories'>; title?: boolean }) {
   const dark = useApp((s) => s.dark)
@@ -241,6 +257,7 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
       {title && spec.title && <p className="mb-1 truncate text-[13px] font-semibold">{spec.title}</p>}
       {result.errors.length > 0 && <p className="mb-1 text-[11.5px] text-warn">{result.errors[0]}</p>}
       <div className="min-h-0 flex-1">
+        <Contain reset={spec.type + qkey}>
         {empty ? (
           <p className="flex h-full items-center justify-center text-[12.5px] text-text-3">Nothing for this period.</p>
         ) : info.render === 'kpi' ? (
@@ -254,6 +271,7 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
         ) : opt ? (
           <EChart opt={opt} />
         ) : null}
+        </Contain>
       </div>
     </div>
   )

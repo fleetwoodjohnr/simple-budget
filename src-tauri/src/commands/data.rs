@@ -186,3 +186,19 @@ pub async fn save_export(app: tauri::AppHandle, request: tauri::ipc::Request<'_>
     let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).unwrap_or("");
     save_bytes(&app, name, bytes)
 }
+
+/// Every transaction matching the filters (no paging), straight from the database to a file.
+#[tauri::command]
+pub async fn export_transactions(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    format: export::ExportFormat,
+    query: TxnQuery,
+) -> CmdResult<bool> {
+    let table = state.with(|s| Ok(export::transactions(&s.conn, &query)?))?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || export::write(&table, format))
+        .await
+        .map_err(|e| CmdError::new("io", e.to_string()))??;
+    save_bytes(&app, &name, &bytes)
+}
