@@ -13,6 +13,7 @@ import { useBudgetAlerts } from '../pages/Budgets'
 import { useForecastAlerts } from '../pages/CashFlow'
 import { useGoalAlerts } from '../pages/Goals'
 import { useAutoBackup } from '../pages/Settings'
+import { useUpdateCheck } from './updates'
 
 function Toasts() {
   const toasts = useApp((s) => s.toasts)
@@ -76,6 +77,7 @@ export function App() {
   useForecastAlerts()
   useGoalAlerts()
   useAutoBackup()
+  useUpdateCheck()
   return (
     <TooltipProvider>
       <Crash>

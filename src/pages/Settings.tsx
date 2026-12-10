@@ -10,6 +10,7 @@ import { dateLabel, today as todayFn } from '../lib/finance'
 import { Btn, Field, Modal, Segmented, Switch, inputCls } from '../ui'
 import { Card, Page } from '../ui/page'
 import { ConnectionsCard } from '../app/bank'
+import { UpdatesCard } from '../app/updates'
 
 function Row({ title, text, children }: { title: ReactNode; text?: ReactNode; children: ReactNode }) {
   return (
@@ -297,6 +298,7 @@ export function Settings() {
         <Backups />
         <Appearance />
         <Profiles />
+        <UpdatesCard />
         <Card title="About">
           <Row title={`Simple Budget ${info.version}`} text="Local-first and private: your financial data stays in an encrypted database on this computer. Nothing is sent anywhere except to your bank connection provider when you connect a bank.">
             <span />

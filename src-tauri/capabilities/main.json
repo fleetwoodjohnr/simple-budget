@@ -98,7 +98,9 @@
     "allow-import-open",
     "allow-import-preview",
     "allow-import-commit",
-    "allow-import-cancel"
+    "allow-import-cancel",
+    "allow-update-check",
+    "allow-update-install"
   ],
   "windows": [
     "main"

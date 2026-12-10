@@ -8,6 +8,7 @@ import { api } from '../lib/ipc'
 import { CtxContent, CtxItem, CtxMenu, CtxTrigger, IconBtn, Pop, PopContent, PopTrigger, Tip, cx } from '../ui'
 import { PAGE_VIEWS } from '../pages'
 import { SyncButton } from './bank'
+import { UpdatePill } from './updates'
 
 /** The app icon (src-tauri/icons/icon.svg) redrawn small, without its shadow and sheen. */
 export function Logo({ size = 22 }: { size?: number }) {
@@ -102,6 +103,7 @@ function TitleBar() {
         <span className="flex-1 truncate text-left">Search</span>
         <span className="text-[11px]">{formatShortcut(shortcutFor('tools.palette'))}</span>
       </button>
+      <UpdatePill />
       <SyncButton />
       <Notifications />
       <IconBtn label={dark ? 'Light mode' : 'Dark mode'} shortcut={shortcutFor('view.theme')} onClick={() => runCommand('view.theme')}>

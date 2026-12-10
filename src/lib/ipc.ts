@@ -65,6 +65,8 @@ export const api = {
   setBackupSchedule: (schedule: T.BackupSchedule, password: string | null) => call<void>('set_backup_schedule', { schedule, password }),
   backupPickFolder: () => call<string | null>('backup_pick_folder'),
   backupRunDue: () => call<string | null>('backup_run_due'),
+  updateCheck: () => call<T.UpdateInfo | null>('update_check'),
+  updateInstall: () => call<void>('update_install'),
 
   saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
   deleteDoc: (id: string) => call<void>('delete_doc', { id }),
@@ -122,7 +124,7 @@ export const api = {
   plaidSync: (itemId: string | null = null) => call<T.SyncOutcome[]>('plaid_sync', { itemId }),
   plaidResume: () => call<T.LinkPoll[]>('plaid_resume'),
   plaidRemoveItem: (itemId: string, force: boolean) => call<void>('plaid_remove_item', { itemId, force }),
-  openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'project') => call<void>('open_help', { page }),
+  openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'project' | 'releases') => call<void>('open_help', { page }),
   importOpen: () => call<T.ImportFile | null>('import_open'),
   importPreview: (mapping: T.ImportMapping | null, targets: T.ImportTarget[]) => call<T.ImportPreview>('import_preview', { mapping, targets }),
   importCommit: (mapping: T.ImportMapping | null, targets: T.ImportTarget[], includeLikely: boolean) =>

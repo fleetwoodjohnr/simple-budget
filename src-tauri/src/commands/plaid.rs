@@ -332,6 +332,7 @@ pub async fn open_help(app: tauri::AppHandle, page: String) -> CmdResult<()> {
         "plaid_sandbox" => "https://plaid.com/docs/sandbox/test-credentials/",
         "plaid_oauth" => "https://plaid.com/docs/link/oauth/",
         "project" => "https://github.com/fleetwoodjohnr/simple-budget",
+        "releases" => super::update::RELEASES,
         _ => return Err(CmdError::invalid("Unknown help page.")),
     };
     app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("io", format!("Couldn’t open the browser: {e}")))

@@ -99,6 +99,8 @@ const COMMANDS: &[&str] = &[
     "import_preview",
     "import_commit",
     "import_cancel",
+    "update_check",
+    "update_install",
 ];
 
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.

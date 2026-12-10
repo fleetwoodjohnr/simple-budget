@@ -14,10 +14,15 @@ fn fatal(what: &str, e: impl std::fmt::Display) -> ! {
 fn main() {
     let paths =
         AppPaths::from_env().and_then(|p| p.ensure().map(|()| p)).unwrap_or_else(|e| fatal("cannot prepare application directories", e));
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .manage(state::AppState::new(paths))
+    let context = tauri::generate_context!();
+    // Only release builds signed by release.yml carry `plugins.updater` (with the public key).
+    let updater = context.config().plugins.0.contains_key("updater");
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
+    if updater {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
+        .manage(state::AppState::new(paths, updater))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::set_config,
@@ -114,7 +119,9 @@ fn main() {
             commands::plaid::plaid_sync,
             commands::plaid::plaid_remove_item,
             commands::plaid::open_help,
+            commands::update::update_check,
+            commands::update::update_install,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .unwrap_or_else(|e| fatal("cannot start the user interface", e));
 }

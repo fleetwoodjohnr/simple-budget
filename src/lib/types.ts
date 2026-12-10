@@ -20,6 +20,15 @@ export interface AppConfig {
   lastProfile: Profile | null
   autoLockMinutes: number
   lockOnSleep: boolean
+  updateChannel: 'stable' | 'beta'
+  updateCheckDays: number
+  updateLastCheck: string | null
+  updatePostponed: string | null
+}
+
+export interface UpdateInfo {
+  version: string
+  notes: string | null
 }
 
 export interface AppInfo {
@@ -31,6 +40,7 @@ export interface AppInfo {
   profiles: { profile: Profile; lock: LockInfo }[]
   open: Profile | null
   config: AppConfig
+  updates: { configured: boolean; cannotInstall: string | null }
 }
 
 export type AccountType = 'depository' | 'credit' | 'loan' | 'investment' | 'property' | 'other'

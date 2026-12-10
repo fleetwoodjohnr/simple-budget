@@ -16,6 +16,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Used from Rust only, to open Plaid Hosted Link and fixed help pages; the webview has no opener permission.
 tauri-plugin-opener = "2"
+# Registered only when the build's config carries a signing key (release.yml adds it). Native
+# packages only, so the legacy zip extractor stays out.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 serde.workspace = true
 serde_json.workspace = true
 secrecy.workspace = true

@@ -16,11 +16,32 @@ pub struct AppConfig {
     /// 0 = never.
     pub auto_lock_minutes: u32,
     pub lock_on_sleep: bool,
+    pub update_channel: Channel,
+    /// 0 = never check by itself.
+    pub update_check_days: u32,
+    pub update_last_check: Option<String>,
+    /// A version the user said "not now" to: background checks don't mention it again.
+    pub update_postponed: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    Stable,
+    Beta,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
-        Self { last_profile: None, auto_lock_minutes: 15, lock_on_sleep: true }
+        Self {
+            last_profile: None,
+            auto_lock_minutes: 15,
+            lock_on_sleep: true,
+            update_channel: Channel::Stable,
+            update_check_days: 1,
+            update_last_check: None,
+            update_postponed: None,
+        }
     }
 }
 
@@ -32,6 +53,10 @@ pub struct AppState {
     pub session: Mutex<Option<Session>>,
     /// A backup file the user picked to restore; the path never goes to the window.
     pub pending_restore: Mutex<Option<std::path::PathBuf>>,
+    /// Whether this build has the updater (a release build with a signing key).
+    pub updater: bool,
+    /// The last update found; installed only after the user asks.
+    pub update: Mutex<Option<tauri_plugin_updater::Update>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -39,13 +64,22 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl AppState {
-    pub fn new(paths: AppPaths) -> Self {
+    pub fn new(paths: AppPaths, updater: bool) -> Self {
         let (keyring, keyring_error) = match OsKeyring::connect() {
             Ok(k) => (Some(k), None),
             Err(e) => (None, Some(e.to_string())),
         };
         let config = std::fs::read(paths.config.join("app.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { paths, keyring, keyring_error, config: Mutex::new(config), session: Mutex::new(None), pending_restore: Mutex::new(None) }
+        Self {
+            paths,
+            keyring,
+            keyring_error,
+            config: Mutex::new(config),
+            session: Mutex::new(None),
+            pending_restore: Mutex::new(None),
+            updater,
+            update: Mutex::new(None),
+        }
     }
 
     pub fn keyring(&self) -> Option<&dyn Keyring> {
@@ -65,6 +99,10 @@ impl AppState {
 
     pub fn pending_restore(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
         lock(&self.pending_restore)
+    }
+
+    pub fn update(&self) -> MutexGuard<'_, Option<tauri_plugin_updater::Update>> {
+        lock(&self.update)
     }
 
     pub fn session(&self) -> MutexGuard<'_, Option<Session>> {

@@ -239,6 +239,8 @@ try:
 
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//h1[.='Settings']")
+    # Debug builds have no signing key, so no updater: the card says so instead of offering checks.
+    s.wait("//section[.//h2[.='Updates']]//p[contains(.,'set up in this build')]")
     s.shot("05-settings")
 
     # Backup, then restore it: password-checked, integrity-checked, data reloaded.

@@ -4,6 +4,7 @@
 pub mod data;
 pub mod import;
 pub mod plaid;
+pub mod update;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -91,6 +92,7 @@ pub struct AppInfo {
     profiles: Vec<ProfileInfo>,
     open: Option<Profile>,
     config: AppConfig,
+    updates: update::Updates,
 }
 
 #[tauri::command]
@@ -109,6 +111,7 @@ pub async fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
         profiles,
         open: state.session().as_ref().map(|s| s.profile),
         config: state.config(),
+        updates: update::updates(&state),
     })
 }
 
