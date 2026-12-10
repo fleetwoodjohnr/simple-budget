@@ -5,8 +5,8 @@
 use chrono::{Datelike, Duration, Months, NaiveDate, Weekday};
 use rusqlite::{Connection, params};
 
-use crate::ingest::{IngestAccount, IngestBatch, IngestDebt, IngestHolding, IngestInvTxn, IngestSecurity, IngestTxn, apply};
 use crate::Result;
+use crate::ingest::{IngestAccount, IngestBatch, IngestDebt, IngestHolding, IngestInvTxn, IngestSecurity, IngestTxn, apply};
 
 /// Deterministic generator (SplitMix64), so the demo looks the same on every machine.
 struct Rng(u64);
@@ -71,7 +71,7 @@ fn amortized_payment(principal: i64, apr_bp: i64, months: i64) -> i64 {
 /// `scale` multiplies everyday purchases (1 = a normal household; ~60 gives 100k transactions).
 pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<(String, NaiveDate, i64)>) {
     let start = today.checked_sub_months(Months::new(months)).unwrap_or(today);
-    let mut g = Gen { rng: Rng(0x5EED_B0D6_E7), txns: Vec::new(), n: 0 };
+    let mut g = Gen { rng: Rng(0x005E_EDB0_D6E7), txns: Vec::new(), n: 0 };
     let card_spend_by_month = |txns: &[IngestTxn], y: i32, m: u32| -> i64 {
         let prefix = format!("{y:04}-{m:02}");
         -txns.iter().filter(|t| t.account_provider_id == "demo-card" && t.date.starts_with(&prefix)).map(|t| t.amount).sum::<i64>()
@@ -108,7 +108,13 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
                 g.add("demo-card", x, -2_499, "PLANET FITNESS CLUB FEES", Some("PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS"));
             }
             if let Some(x) = on(3) {
-                g.add("demo-chk", x, if elapsed > 365 { -15_640 } else { -14_210 }, "GEICO AUTO INSURANCE", Some("GENERAL_SERVICES_INSURANCE"));
+                g.add(
+                    "demo-chk",
+                    x,
+                    if elapsed > 365 { -15_640 } else { -14_210 },
+                    "GEICO AUTO INSURANCE",
+                    Some("GENERAL_SERVICES_INSURANCE"),
+                );
             }
             if let Some(x) = on(5) {
                 g.add("demo-chk", x, -50_000, "SCHWAB BROKERAGE TRANSFER", Some("TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS"));
@@ -124,7 +130,13 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
                 g.add("demo-card", x, -2_299, "ADOBE *CREATIVE CLD", Some("GENERAL_SERVICES_OTHER_GENERAL_SERVICES"));
             }
             if let Some(x) = on(12) {
-                g.add("demo-chk", x, if elapsed > 365 { -8_499 } else { -7_999 }, "COMCAST XFINITY", Some("RENT_AND_UTILITIES_INTERNET_AND_CABLE"));
+                g.add(
+                    "demo-chk",
+                    x,
+                    if elapsed > 365 { -8_499 } else { -7_999 },
+                    "COMCAST XFINITY",
+                    Some("RENT_AND_UTILITIES_INTERNET_AND_CABLE"),
+                );
             }
             if let Some(x) = on(15) {
                 g.add("demo-chk", x, -47_410, "TOYOTA FINANCIAL SVCS PAYMENT", Some("LOAN_PAYMENTS_CAR_PAYMENT"));
@@ -160,7 +172,13 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
                 let due = card_spend_by_month(&g.txns, py, pm);
                 if due > 0 {
                     g.add("demo-chk", x, -due, "CHASE CREDIT CRD AUTOPAY", Some("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"));
-                    g.add("demo-card", x + Duration::days(1), due, "AUTOMATIC PAYMENT - THANK YOU", Some("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"));
+                    g.add(
+                        "demo-card",
+                        x + Duration::days(1),
+                        due,
+                        "AUTOMATIC PAYMENT - THANK YOU",
+                        Some("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"),
+                    );
                 }
             }
             if let Some(x) = on(2) {
@@ -400,7 +418,13 @@ pub fn generate(today: NaiveDate, months: u32, scale: u32) -> (IngestBatch, Vec<
         ],
         inv_txns,
         debts: vec![
-            IngestDebt { account_provider_id: "demo-card".into(), apr_bp: Some(2_499), min_payment: Some(3_500), next_due: next_month(25), ..Default::default() },
+            IngestDebt {
+                account_provider_id: "demo-card".into(),
+                apr_bp: Some(2_499),
+                min_payment: Some(3_500),
+                next_due: next_month(25),
+                ..Default::default()
+            },
             IngestDebt {
                 account_provider_id: "demo-auto".into(),
                 apr_bp: Some(690),
@@ -459,7 +483,9 @@ mod tests {
         let n: i64 = conn.query_row("SELECT count(*) FROM txn", [], |r| r.get(0)).unwrap();
         assert!((1000..4000).contains(&n), "{n} transactions");
         // Card payments are matched transfers, so spending is counted once.
-        let unmatched: i64 = conn.query_row("SELECT count(*) FROM txn WHERE description LIKE '%AUTOPAY%' AND transfer_group IS NULL", [], |r| r.get(0)).unwrap();
+        let unmatched: i64 = conn
+            .query_row("SELECT count(*) FROM txn WHERE description LIKE '%AUTOPAY%' AND transfer_group IS NULL", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(unmatched, 0);
         let subs: Vec<String> = conn
             .prepare("SELECT name FROM recurring WHERE kind = 'subscription' ORDER BY name")

@@ -1,0 +1,92 @@
+// Prevents an extra console window on Windows in release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod state;
+
+use simple_budget_core::paths::AppPaths;
+
+fn fatal(what: &str, e: impl std::fmt::Display) -> ! {
+    eprintln!("simple-budget: {what}: {e}");
+    std::process::exit(1);
+}
+
+fn main() {
+    let paths =
+        AppPaths::from_env().and_then(|p| p.ensure().map(|()| p)).unwrap_or_else(|e| fatal("cannot prepare application directories", e));
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state::AppState::new(paths))
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::set_config,
+            commands::create_profile,
+            commands::unlock,
+            commands::lock,
+            commands::set_password,
+            commands::set_pin,
+            commands::new_recovery_code,
+            commands::delete_profile,
+            commands::reset_demo,
+            commands::data::get_accounts,
+            commands::data::get_categories,
+            commands::data::get_merchants,
+            commands::data::get_facts,
+            commands::data::get_balances,
+            commands::data::get_transactions,
+            commands::data::get_tags,
+            commands::data::get_recurring,
+            commands::data::get_holdings,
+            commands::data::get_inv_txns,
+            commands::data::get_debt_terms,
+            commands::data::get_notifications,
+            commands::data::get_docs,
+            commands::data::get_rules,
+            commands::data::get_splits,
+            commands::data::get_attachments,
+            commands::data::save_doc,
+            commands::data::delete_doc,
+            commands::data::set_category,
+            commands::data::reset_category,
+            commands::data::set_kind,
+            commands::data::set_merchant,
+            commands::data::set_notes,
+            commands::data::set_excluded,
+            commands::data::set_tags,
+            commands::data::create_tag,
+            commands::data::delete_tag,
+            commands::data::set_splits,
+            commands::data::create_txn,
+            commands::data::edit_txn,
+            commands::data::delete_txn,
+            commands::data::dismiss_review,
+            commands::data::decide_transfer,
+            commands::data::link_transfer,
+            commands::data::delete_attachment,
+            commands::data::create_account,
+            commands::data::update_account,
+            commands::data::set_balance,
+            commands::data::delete_account,
+            commands::data::save_debt_terms,
+            commands::data::create_category,
+            commands::data::update_category,
+            commands::data::delete_category,
+            commands::data::rename_merchant,
+            commands::data::merge_merchants,
+            commands::data::set_merchant_category,
+            commands::data::save_rule,
+            commands::data::delete_rule,
+            commands::data::preview_rule,
+            commands::data::apply_rules,
+            commands::data::save_recurring,
+            commands::data::delete_recurring,
+            commands::data::detect_recurring,
+            commands::data::mark_read,
+            commands::data::get_settings,
+            commands::data::set_setting,
+            commands::data::add_attachment,
+            commands::data::get_attachment,
+        ])
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|e| fatal("cannot start the user interface", e));
+}

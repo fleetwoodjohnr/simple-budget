@@ -219,9 +219,10 @@ fn cond(c: &Cond, t: &Ctx, rx: &mut std::slice::Iter<'_, Regex>) -> bool {
                 Op::Before => t.date < v,
                 Op::After => t.date > v,
                 Op::Is | Op::Eq => t.date == v,
-                Op::Between => c.value.as_array().is_some_and(|a| {
-                    a.len() == 2 && a[0].as_str().zip(a[1].as_str()).is_some_and(|(lo, hi)| lo <= t.date && t.date <= hi)
-                }),
+                Op::Between => c
+                    .value
+                    .as_array()
+                    .is_some_and(|a| a.len() == 2 && a[0].as_str().zip(a[1].as_str()).is_some_and(|(lo, hi)| lo <= t.date && t.date <= hi)),
                 Op::DayOfMonth => t.date.get(8..10).and_then(|d| d.parse::<i64>().ok()).is_some_and(|d| num_op(Op::Eq, d, &c.value)),
                 _ => false,
             }
@@ -271,8 +272,12 @@ mod tests {
 
     #[test]
     fn dates_keywords_and_limits() {
-        let r = compile(2, r#"{"all":[{"field":"date","op":"day_of_month","value":15},{"field":"keywords","op":"any_of","value":"rent, lease"}]}"#, "{}")
-            .unwrap();
+        let r = compile(
+            2,
+            r#"{"all":[{"field":"date","op":"day_of_month","value":15},{"field":"keywords","op":"any_of","value":"rent, lease"}]}"#,
+            "{}",
+        )
+        .unwrap();
         assert!(r.matches(&ctx("ONLINE LEASE PAYMENT", -150000)));
         assert!(!r.matches(&ctx("GROCERY", -150000)));
         assert!(compile(3, r#"{"field":"description","op":"matches","value":"(unclosed"}"#, "{}").is_err());

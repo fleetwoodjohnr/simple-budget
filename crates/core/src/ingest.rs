@@ -139,7 +139,8 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
     let balance_date = batch.balance_date.clone().unwrap_or_else(|| crate::today().to_string());
 
     for a in &batch.accounts {
-        let existing: Option<String> = tx.query_row("SELECT id FROM account WHERE provider_id = ?1", [&a.provider_id], |r| r.get(0)).optional()?;
+        let existing: Option<String> =
+            tx.query_row("SELECT id FROM account WHERE provider_id = ?1", [&a.provider_id], |r| r.get(0)).optional()?;
         let id = match existing {
             Some(id) => {
                 tx.execute(
@@ -202,8 +203,9 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
             tracing::warn!("skipping a transaction for an unknown account");
             continue;
         };
-        let raw: Option<i64> =
-            tx.query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, t.provider_id], |r| r.get(0)).optional()?;
+        let raw: Option<i64> = tx
+            .query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, t.provider_id], |r| r.get(0))
+            .optional()?;
         if raw.is_some() && batch.skip_existing {
             report.duplicates += 1;
             continue;
@@ -306,8 +308,9 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
     }
 
     for pid in &batch.removed {
-        let raw: Option<i64> =
-            tx.query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, pid], |r| r.get(0)).optional()?;
+        let raw: Option<i64> = tx
+            .query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, pid], |r| r.get(0))
+            .optional()?;
         let Some(raw_id) = raw else { continue };
         // A pending row already re-pointed to its posted record no longer references this raw id.
         tx.execute("UPDATE txn SET deleted = 1, raw_id = NULL, updated_at = ?2 WHERE raw_id = ?1", params![raw_id, now])?;
@@ -446,14 +449,30 @@ pub(crate) mod tests {
     #[test]
     fn modified_and_removed_and_atomicity() {
         let (_d, mut conn) = crate::db::test_db();
-        apply(&mut conn, &batch(vec![t("a", "chk", "2026-03-01", -1000, "SHELL OIL 1", None), t("b", "chk", "2026-03-01", -2000, "X", None)], vec![], vec![]))
-            .unwrap();
+        apply(
+            &mut conn,
+            &batch(
+                vec![t("a", "chk", "2026-03-01", -1000, "SHELL OIL 1", None), t("b", "chk", "2026-03-01", -2000, "X", None)],
+                vec![],
+                vec![],
+            ),
+        )
+        .unwrap();
         apply(&mut conn, &batch(vec![], vec![t("a", "chk", "2026-03-01", -1100, "SHELL OIL 1", None)], vec!["b"])).unwrap();
-        let live: Vec<i64> = conn.prepare("SELECT amount FROM txn WHERE deleted = 0").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        let live: Vec<i64> = conn
+            .prepare("SELECT amount FROM txn WHERE deleted = 0")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         assert_eq!(live, vec![-1100]);
         // A batch that fails midway (here: a trigger aborts the second insert) writes nothing at all.
         let before: i64 = conn.query_row("SELECT count(*) FROM txn_raw", [], |r| r.get(0)).unwrap();
-        conn.execute_batch("CREATE TRIGGER boom BEFORE INSERT ON txn_raw WHEN NEW.provider_id = 'd' BEGIN SELECT RAISE(ABORT, 'boom'); END;").unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER boom BEFORE INSERT ON txn_raw WHEN NEW.provider_id = 'd' BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+        )
+        .unwrap();
         let mut bad = batch(vec![t("c", "chk", "2026-03-02", -1, "Y", None), t("d", "chk", "2026-03-02", -1, "Z", None)], vec![], vec![]);
         bad.accounts.push(acct("new-acct", "depository", 1));
         assert!(apply(&mut conn, &bad).is_err());

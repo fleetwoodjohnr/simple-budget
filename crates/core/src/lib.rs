@@ -4,13 +4,17 @@
 pub mod categorize;
 pub mod db;
 pub mod demo;
+pub mod edit;
 pub mod ingest;
 pub mod keys;
 pub mod money;
 pub mod paths;
 pub mod recurring;
+pub mod session;
 pub mod transfers;
+pub mod views;
 
+pub use rusqlite;
 use serde::{Deserialize, Serialize};
 
 /// Each profile is its own encrypted database with its own key, so demo, Plaid Sandbox and real

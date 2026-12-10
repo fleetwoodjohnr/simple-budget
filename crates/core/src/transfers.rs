@@ -104,7 +104,10 @@ pub fn match_transfers(conn: &Connection, ids: Option<&[i64]>) -> Result<usize> 
         let group = uuid::Uuid::new_v4().to_string();
         let (k_out, k_in) = pair_kinds(&out.account_type, &inn.account_type);
         for (id, kind) in [(out.id, k_out), (inn.id, k_in)] {
-            conn.execute("UPDATE txn SET transfer_group = ?2, transfer_status = ?3, kind = ?4 WHERE id = ?1", params![id, group, status, kind])?;
+            conn.execute(
+                "UPDATE txn SET transfer_group = ?2, transfer_status = ?3, kind = ?4 WHERE id = ?1",
+                params![id, group, status, kind],
+            )?;
             if status == "suggested" {
                 add_flag(conn, id, "transfer")?;
             }
@@ -134,8 +137,14 @@ pub fn remove_flag(conn: &Connection, id: i64, flag: &str) -> Result<()> {
 pub fn decide(conn: &Connection, txn_id: i64, confirm: bool) -> Result<()> {
     let group: Option<String> = conn.query_row("SELECT transfer_group FROM txn WHERE id = ?1", [txn_id], |r| r.get(0))?;
     let Some(group) = group else { return Ok(()) };
-    let ids: Vec<i64> = conn.prepare("SELECT id FROM txn WHERE transfer_group = ?1")?.query_map([&group], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    conn.execute("UPDATE txn SET transfer_status = ?2 WHERE transfer_group = ?1", params![group, if confirm { "confirmed" } else { "rejected" }])?;
+    let ids: Vec<i64> = conn
+        .prepare("SELECT id FROM txn WHERE transfer_group = ?1")?
+        .query_map([&group], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    conn.execute(
+        "UPDATE txn SET transfer_status = ?2 WHERE transfer_group = ?1",
+        params![group, if confirm { "confirmed" } else { "rejected" }],
+    )?;
     for id in &ids {
         remove_flag(conn, *id, "transfer")?;
     }
@@ -149,9 +158,11 @@ pub fn decide(conn: &Connection, txn_id: i64, confirm: bool) -> Result<()> {
 /// Matches two transactions by hand (opposite amounts in different accounts).
 pub fn link(conn: &Connection, a: i64, b: i64) -> Result<()> {
     let get = |id: i64| -> Result<(i64, String, String)> {
-        Ok(conn.query_row("SELECT t.amount, t.account_id, a.type FROM txn t JOIN account a ON a.id = t.account_id WHERE t.id = ?1", [id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })?)
+        Ok(conn.query_row(
+            "SELECT t.amount, t.account_id, a.type FROM txn t JOIN account a ON a.id = t.account_id WHERE t.id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?)
     };
     let (am_a, acc_a, ty_a) = get(a)?;
     let (am_b, acc_b, ty_b) = get(b)?;
@@ -162,7 +173,10 @@ pub fn link(conn: &Connection, a: i64, b: i64) -> Result<()> {
     let (k_out, k_in) = pair_kinds(&out_ty, &in_ty);
     let group = uuid::Uuid::new_v4().to_string();
     for (id, kind) in [(out, k_out), (inn, k_in)] {
-        conn.execute("UPDATE txn SET transfer_group = ?2, transfer_status = 'confirmed', kind = ?3 WHERE id = ?1", params![id, group, kind])?;
+        conn.execute(
+            "UPDATE txn SET transfer_group = ?2, transfer_status = 'confirmed', kind = ?3 WHERE id = ?1",
+            params![id, group, kind],
+        )?;
         remove_flag(conn, id, "transfer")?;
     }
     Ok(())
@@ -174,8 +188,12 @@ mod tests {
     use crate::ingest::{IngestBatch, apply};
 
     fn spending(conn: &rusqlite::Connection) -> i64 {
-        conn.query_row("SELECT -COALESCE(SUM(amount), 0) FROM fact WHERE kind IN ('expense','interest','refund','reimbursement') AND excluded = 0", [], |r| r.get(0))
-            .unwrap()
+        conn.query_row(
+            "SELECT -COALESCE(SUM(amount), 0) FROM fact WHERE kind IN ('expense','interest','refund','reimbursement') AND excluded = 0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -193,8 +211,13 @@ mod tests {
         };
         apply(&mut conn, &b).unwrap();
         assert_eq!(spending(&conn), 10_000, "$100, not $200");
-        let kinds: Vec<(String, Option<String>)> =
-            conn.prepare("SELECT kind, transfer_status FROM txn ORDER BY id").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        let kinds: Vec<(String, Option<String>)> = conn
+            .prepare("SELECT kind, transfer_status FROM txn ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         assert_eq!(kinds[1], ("cc_payment".into(), Some("confirmed".into())));
         assert_eq!(kinds[2], ("cc_payment".into(), Some("confirmed".into())));
     }
@@ -216,10 +239,13 @@ mod tests {
         };
         apply(&mut conn, &b).unwrap();
         assert_eq!(spending(&conn), 5_000);
-        let refund: String = conn.query_row("SELECT kind FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = 'ret'", [], |r| r.get(0)).unwrap();
+        let refund: String = conn
+            .query_row("SELECT kind FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = 'ret'", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(refund, "refund");
-        let unmatched: Option<String> =
-            conn.query_row("SELECT transfer_group FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = 'buy'", [], |r| r.get(0)).unwrap();
+        let unmatched: Option<String> = conn
+            .query_row("SELECT transfer_group FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = 'buy'", [], |r| r.get(0))
+            .unwrap();
         assert!(unmatched.is_none(), "a purchase isn't matched with an unrelated deposit of the same size");
     }
 
@@ -229,7 +255,10 @@ mod tests {
         let b = IngestBatch {
             source: "plaid".into(),
             accounts: vec![acct("chk", "depository", 0), acct("sav", "depository", 0)],
-            added: vec![t("x1", "chk", "2026-03-10", -2_500, "ZELLE PAYMENT TO MOM", None), t("x2", "sav", "2026-03-10", 2_500, "DEPOSIT", None)],
+            added: vec![
+                t("x1", "chk", "2026-03-10", -2_500, "ZELLE PAYMENT TO MOM", None),
+                t("x2", "sav", "2026-03-10", 2_500, "DEPOSIT", None),
+            ],
             ..Default::default()
         };
         apply(&mut conn, &b).unwrap();

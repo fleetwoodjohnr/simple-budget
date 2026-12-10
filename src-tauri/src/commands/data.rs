@@ -1,0 +1,127 @@
+//! Commands on the open profile's data. Each is a thin wrapper over `simple_budget_core::{views, edit}`,
+//! which validate their input.
+
+use std::collections::HashMap;
+
+use simple_budget_core::edit::{self, AccountPatch, CategoryPatch, ManualTxn, NewAccount, RecurringEdit, RuleView, Scope, SplitLine};
+use simple_budget_core::views::{self, DebtTermsView, Doc, TxnQuery};
+use simple_budget_core::{categorize, db, recurring, transfers};
+use tauri::State;
+use tauri_plugin_dialog::DialogExt;
+
+use super::{CmdError, CmdResult};
+use crate::state::AppState;
+
+macro_rules! commands {
+    ($( $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty = |$c:ident| $body:expr; )*) => {$(
+        #[tauri::command]
+        pub async fn $name(state: State<'_, AppState>, $($arg: $ty),*) -> CmdResult<$ret> {
+            state.with(|s| {
+                let $c = &mut s.conn;
+                Ok($body?)
+            })
+        }
+    )*};
+}
+
+commands! {
+    get_accounts() -> Vec<views::AccountView> = |c| views::accounts(c);
+    get_categories() -> Vec<views::CategoryView> = |c| views::categories(c);
+    get_merchants() -> Vec<views::MerchantView> = |c| views::merchants(c);
+    get_facts() -> views::Facts = |c| views::facts(c);
+    get_balances() -> views::Balances = |c| views::balances(c);
+    get_transactions(query: TxnQuery) -> views::TxnPage = |c| views::transactions(c, &query);
+    get_tags() -> Vec<views::TagView> = |c| views::tags(c);
+    get_recurring() -> Vec<views::RecurringView> = |c| views::recurring(c);
+    get_holdings() -> Vec<views::HoldingView> = |c| views::holdings(c);
+    get_inv_txns() -> Vec<views::InvTxnView> = |c| views::inv_txns(c);
+    get_debt_terms() -> Vec<DebtTermsView> = |c| views::debt_terms(c);
+    get_notifications() -> Vec<views::NotificationView> = |c| views::notifications(c);
+    get_docs(kind: String) -> Vec<Doc> = |c| views::docs(c, &kind);
+    get_rules() -> Vec<RuleView> = |c| edit::rules(c);
+    get_splits(id: i64) -> Vec<edit::SplitRow> = |c| edit::splits(c, id);
+    get_attachments(txn_id: i64) -> Vec<(i64, String, String, i64)> = |c| edit::attachments(c, txn_id);
+
+    save_doc(doc: Doc) -> Doc = |c| edit::save_doc(c, &doc);
+    delete_doc(id: String) -> () = |c| edit::delete_doc(c, &id);
+
+    set_category(ids: Vec<i64>, category: i64, scope: Scope) -> usize = |c| edit::set_category(c, &ids, category, scope);
+    reset_category(ids: Vec<i64>) -> () = |c| edit::reset_category(c, &ids);
+    set_kind(ids: Vec<i64>, kind: Option<String>) -> () = |c| edit::set_kind(c, &ids, kind.as_deref());
+    set_merchant(ids: Vec<i64>, name: Option<String>) -> () = |c| edit::set_merchant(c, &ids, name.as_deref());
+    set_notes(id: i64, notes: String) -> () = |c| edit::set_notes(c, id, &notes);
+    set_excluded(ids: Vec<i64>, excluded: bool) -> () = |c| edit::set_excluded(c, &ids, excluded);
+    set_tags(ids: Vec<i64>, add: Vec<i64>, remove: Vec<i64>) -> () = |c| edit::set_tags(c, &ids, &add, &remove);
+    create_tag(name: String, color: Option<String>) -> i64 = |c| edit::create_tag(c, &name, color.as_deref());
+    delete_tag(id: i64) -> () = |c| edit::delete_tag(c, id);
+    set_splits(id: i64, lines: Vec<SplitLine>) -> () = |c| edit::set_splits(c, id, &lines);
+    create_txn(txn: ManualTxn) -> i64 = |c| edit::create_txn(c, &txn);
+    edit_txn(id: i64, txn: ManualTxn) -> () = |c| edit::edit_manual(c, id, &txn);
+    delete_txn(id: i64) -> () = |c| edit::delete_manual(c, id);
+    dismiss_review(ids: Vec<i64>, flag: String) -> () = |c| edit::dismiss_review(c, &ids, &flag);
+    decide_transfer(id: i64, confirm: bool) -> () = |c| transfers::decide(c, id, confirm);
+    link_transfer(a: i64, b: i64) -> () = |c| transfers::link(c, a, b);
+    delete_attachment(id: i64) -> () = |c| edit::delete_attachment(c, id);
+
+    create_account(account: NewAccount) -> String = |c| edit::create_account(c, &account);
+    update_account(id: String, patch: AccountPatch) -> () = |c| edit::update_account(c, &id, &patch);
+    set_balance(id: String, date: String, balance: i64) -> () = |c| edit::set_balance(c, &id, &date, balance);
+    delete_account(id: String) -> () = |c| edit::delete_account(c, &id);
+    save_debt_terms(terms: DebtTermsView) -> () = |c| edit::save_debt_terms(c, &terms);
+
+    create_category(name: String, parent: Option<i64>, kind: String) -> i64 = |c| edit::create_category(c, &name, parent, &kind);
+    update_category(id: i64, patch: CategoryPatch) -> () = |c| edit::update_category(c, id, &patch);
+    delete_category(id: i64, move_to: i64) -> () = |c| edit::delete_category(c, id, move_to);
+    rename_merchant(id: i64, name: String) -> () = |c| edit::rename_merchant(c, id, &name);
+    merge_merchants(from: i64, into: i64) -> () = |c| categorize::merchant::merge(c, from, into);
+    set_merchant_category(id: i64, category: Option<i64>) -> () = |c| edit::set_merchant_category(c, id, category);
+
+    save_rule(rule: RuleView) -> i64 = |c| edit::save_rule(c, &rule);
+    delete_rule(id: i64) -> () = |c| edit::delete_rule(c, id);
+    preview_rule(conditions: serde_json::Value) -> (usize, Vec<i64>) = |c| edit::preview_rule(c, &conditions, 200);
+    apply_rules() -> () = |c| edit::apply_rules_to_history(c);
+
+    save_recurring(item: RecurringEdit) -> i64 = |c| edit::save_recurring(c, &item);
+    delete_recurring(id: i64) -> () = |c| edit::delete_recurring(c, id);
+    detect_recurring() -> usize = |c| recurring::detect(c, simple_budget_core::today());
+    mark_read(ids: Option<Vec<i64>>) -> () = |c| edit::mark_notifications_read(c, ids.as_deref());
+}
+
+/// Per-profile preferences the UI stores (`pref.*`). Nothing secret lives under that prefix.
+#[tauri::command]
+pub async fn get_settings(state: State<'_, AppState>) -> CmdResult<HashMap<String, String>> {
+    state.with(|s| {
+        let mut st = s.conn.prepare("SELECT key, value FROM setting WHERE key LIKE 'pref.%'")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    })
+}
+
+#[tauri::command]
+pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
+    if !key.starts_with("pref.") || key.len() > 100 || value.len() > 256 * 1024 {
+        return Err(CmdError::invalid("Invalid setting."));
+    }
+    state.with(|s| Ok(db::set_setting(&s.conn, &key, &value)?))
+}
+
+/// Attaches a receipt chosen in a native file dialog (the webview never names a path).
+#[tauri::command]
+pub async fn add_attachment(app: tauri::AppHandle, state: State<'_, AppState>, txn_id: i64) -> CmdResult<Option<i64>> {
+    let Some(file) = app.dialog().file().add_filter("Receipts", &["png", "jpg", "jpeg", "webp", "gif", "pdf"]).blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?;
+    if std::fs::metadata(&path)?.len() > 15 * 1024 * 1024 {
+        return Err(CmdError::invalid("Receipts can be at most 15 MB."));
+    }
+    let bytes = std::fs::read(&path)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    state.with(|s| Ok(Some(edit::add_attachment(&s.conn, txn_id, &name, &bytes)?)))
+}
+
+/// The receipt's bytes, for display as a blob URL.
+#[tauri::command]
+pub async fn get_attachment(state: State<'_, AppState>, id: i64) -> CmdResult<tauri::ipc::Response> {
+    state.with(|s| Ok(tauri::ipc::Response::new(edit::attachment(&s.conn, id)?.2)))
+}

@@ -125,7 +125,8 @@ pub fn classify(conn: &Connection, ids: Option<&[i64]>) -> Result<()> {
         rows.filter_map(|r| r.ok()).filter_map(|(id, c, a)| rules::compile(id, &c, &a).ok()).collect()
     };
     let recurring: HashMap<i64, String> = {
-        let mut st = conn.prepare("SELECT merchant_id, frequency FROM recurring WHERE status != 'dismissed' AND merchant_id IS NOT NULL")?;
+        let mut st =
+            conn.prepare("SELECT merchant_id, frequency FROM recurring WHERE status != 'dismissed' AND merchant_id IS NOT NULL")?;
         let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
@@ -186,7 +187,21 @@ pub fn classify(conn: &Connection, ids: Option<&[i64]>) -> Result<()> {
     )?;
     let now = crate::now_iso();
     for (
-        (id, desc, amount, date, account_id, account_type, institution, mut merchant_id, merchant_src, mut category_id, mut cat_src, mut kind, kind_src),
+        (
+            id,
+            desc,
+            amount,
+            date,
+            account_id,
+            account_type,
+            institution,
+            mut merchant_id,
+            merchant_src,
+            mut category_id,
+            mut cat_src,
+            mut kind,
+            kind_src,
+        ),
         (provider_merchant, pfc, confidence, transfer_group, transfer_status, review),
     ) in rows
     {
@@ -195,11 +210,11 @@ pub fn classify(conn: &Connection, ids: Option<&[i64]>) -> Result<()> {
         }
         let m = match merchant_id {
             Some(mid) => {
-                if !merchants.contains_key(&mid) {
+                if let std::collections::hash_map::Entry::Vacant(e) = merchants.entry(mid) {
                     let v = conn.query_row("SELECT name, category_id, hint_category_id FROM merchant WHERE id = ?1", [mid], |r| {
                         Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<i64>>(2)?))
                     })?;
-                    merchants.insert(mid, v);
+                    e.insert(v);
                 }
                 merchants.get(&mid).cloned()
             }
@@ -255,14 +270,24 @@ pub fn classify(conn: &Connection, ids: Option<&[i64]>) -> Result<()> {
             let cat = category_id.and_then(|c| cats.get(&c));
             kind = match rule_kind {
                 Some(k) => k.to_string(),
-                None => auto_kind(amount, cat.map_or("expense", |c| c.kind.as_str()), cat.and_then(|c| c.system.as_deref()), pfc.as_deref(), &account_type)
-                    .to_string(),
+                None => auto_kind(
+                    amount,
+                    cat.map_or("expense", |c| c.kind.as_str()),
+                    cat.and_then(|c| c.system.as_deref()),
+                    pfc.as_deref(),
+                    &account_type,
+                )
+                .to_string(),
             };
         }
 
         // Recompute the flags this pass owns; keep the others (duplicate, transfer, split).
-        let mut flags: Vec<&str> =
-            review.as_deref().unwrap_or_default().split(',').filter(|f| !f.is_empty() && *f != "uncategorized" && *f != "uncertain").collect();
+        let mut flags: Vec<&str> = review
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .filter(|f| !f.is_empty() && *f != "uncategorized" && *f != "uncertain")
+            .collect();
         if category_id.is_some() && category_id == uncategorized {
             flags.push("uncategorized");
         }

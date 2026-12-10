@@ -160,9 +160,11 @@ pub fn detect(conn: &Connection, today: NaiveDate) -> Result<usize> {
         let account = hits.last().map(|h| h.account.clone());
 
         let existing: Option<(i64, String, i64)> = conn
-            .query_row("SELECT id, status, amount FROM recurring WHERE merchant_id = ?1 AND frequency = ?2", params![merchant_id, freq], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
+            .query_row(
+                "SELECT id, status, amount FROM recurring WHERE merchant_id = ?1 AND frequency = ?2",
+                params![merchant_id, freq],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
             .optional()?;
         let history_json = serde_json::to_string(&history).unwrap_or_else(|_| "[]".into());
         match existing {
@@ -223,15 +225,23 @@ pub fn detect(conn: &Connection, today: NaiveDate) -> Result<usize> {
         .query_map([(today - chrono::Duration::days(7)).to_string()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (id, name, due) in overdue {
-        notify(conn, "missed_payment", &format!("missed:{id}:{due}"), &format!("{name} didn't arrive"), &format!("A payment for {name} was expected around {due}."))?;
+        notify(
+            conn,
+            "missed_payment",
+            &format!("missed:{id}:{due}"),
+            &format!("{name} didn't arrive"),
+            &format!("A payment for {name} was expected around {due}."),
+        )?;
     }
     Ok(found)
 }
 
 /// Upcoming expected payments in `[from, to]`, for bills/paycheck notifications and the calendar.
 pub fn upcoming(conn: &Connection, from: NaiveDate, to: NaiveDate) -> Result<Vec<(i64, String, NaiveDate, i64)>> {
-    let mut st = conn.prepare("SELECT id, name, next_date, frequency, amount FROM recurring WHERE status != 'dismissed' AND next_date IS NOT NULL")?;
-    let rows: Vec<(i64, String, String, String, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut st =
+        conn.prepare("SELECT id, name, next_date, frequency, amount FROM recurring WHERE status != 'dismissed' AND next_date IS NOT NULL")?;
+    let rows: Vec<(i64, String, String, String, i64)> =
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut out = Vec::new();
     for (id, name, next, freq, amount) in rows {
         let Ok(mut d) = NaiveDate::parse_from_str(&next, "%Y-%m-%d") else { continue };
@@ -274,18 +284,31 @@ mod tests {
             let amt = if m < 6 { -1549 } else { -1799 };
             added.push(t(&format!("n{i}"), "card", &format!("2026-0{m}-05"), amt, "NETFLIX.COM", None));
         }
-        let b = IngestBatch { source: "plaid".into(), accounts: vec![acct("card", "credit", 0)], added: added[..5].to_vec(), ..Default::default() };
+        let b = IngestBatch {
+            source: "plaid".into(),
+            accounts: vec![acct("card", "credit", 0)],
+            added: added[..5].to_vec(),
+            ..Default::default()
+        };
         apply(&mut conn, &b).unwrap();
         assert_eq!(detect(&conn, d("2026-05-20")).unwrap(), 1);
-        let (kind, freq, amount, next): (String, String, i64, String) =
-            conn.query_row("SELECT kind, frequency, amount, next_date FROM recurring", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
+        let (kind, freq, amount, next): (String, String, i64, String) = conn
+            .query_row("SELECT kind, frequency, amount, next_date FROM recurring", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap();
         assert_eq!((kind.as_str(), freq.as_str(), amount, next.as_str()), ("subscription", "monthly", -1549, "2026-06-05"));
-        let recurring_cat: Option<String> = conn.query_row("SELECT c.system FROM recurring r JOIN category c ON c.id = r.category_id", [], |r| r.get(0)).unwrap();
+        let recurring_cat: Option<String> =
+            conn.query_row("SELECT c.system FROM recurring r JOIN category c ON c.id = r.category_id", [], |r| r.get(0)).unwrap();
         assert_eq!(recurring_cat.as_deref(), Some("subscriptions"));
         let b2 = IngestBatch { added: added[5..].to_vec(), ..b };
         apply(&mut conn, &b2).unwrap();
         detect(&conn, d("2026-06-20")).unwrap();
-        let titles: Vec<String> = conn.prepare("SELECT title FROM notification ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        let titles: Vec<String> = conn
+            .prepare("SELECT title FROM notification ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
         assert!(titles.iter().any(|t| t == "New subscription: Netflix"), "{titles:?}");
         assert!(titles.iter().any(|t| t == "Netflix went up"), "{titles:?}");
         let up = upcoming(&conn, d("2026-06-20"), d("2026-08-31")).unwrap();
