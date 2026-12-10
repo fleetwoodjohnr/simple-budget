@@ -49,6 +49,57 @@ pub struct IngestTxn {
     pub pending_provider_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IngestSecurity {
+    pub id: String,
+    pub name: Option<String>,
+    pub ticker: Option<String>,
+    pub kind: Option<String>,
+    /// Decimal text, never a float.
+    pub close_price: Option<String>,
+    pub close_price_as_of: Option<String>,
+    pub currency: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IngestHolding {
+    pub account_provider_id: String,
+    pub security_id: String,
+    pub quantity: String,
+    pub price: Option<String>,
+    pub value: Option<i64>,
+    pub cost_basis: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IngestInvTxn {
+    pub provider_id: String,
+    pub account_provider_id: String,
+    pub security_id: Option<String>,
+    pub date: String,
+    pub name: String,
+    /// buy | sell | cash | fee | transfer | cancel
+    pub kind: String,
+    pub subtype: Option<String>,
+    pub quantity: Option<String>,
+    pub price: Option<String>,
+    /// Positive = cash into the account.
+    pub amount: i64,
+    pub fees: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IngestDebt {
+    pub account_provider_id: String,
+    pub apr_bp: Option<i64>,
+    pub min_payment: Option<i64>,
+    pub next_due: Option<String>,
+    pub last_payment: Option<i64>,
+    pub last_payment_date: Option<String>,
+    pub original_principal: Option<i64>,
+    pub maturity_date: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct IngestBatch {
     /// plaid | csv | xlsx | ofx | json | demo
@@ -64,6 +115,11 @@ pub struct IngestBatch {
     pub balance_date: Option<String>,
     /// Where an imported file's transactions go when `account_provider_id` is an internal account id.
     pub accounts_are_internal: bool,
+    pub securities: Vec<IngestSecurity>,
+    /// When present, replaces the holdings of every account it mentions.
+    pub holdings: Vec<IngestHolding>,
+    pub inv_txns: Vec<IngestInvTxn>,
+    pub debts: Vec<IngestDebt>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, PartialEq)]
@@ -257,6 +313,49 @@ pub fn apply(conn: &mut Connection, batch: &IngestBatch) -> Result<IngestReport>
         tx.execute("UPDATE txn SET deleted = 1, raw_id = NULL, updated_at = ?2 WHERE raw_id = ?1", params![raw_id, now])?;
         tx.execute("DELETE FROM txn_raw WHERE id = ?1", [raw_id])?;
         report.removed += 1;
+    }
+
+    for s in &batch.securities {
+        tx.execute(
+            "INSERT INTO security(id, name, ticker, type, close_price, close_price_as_of, currency) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, ticker = excluded.ticker, type = excluded.type,
+               close_price = excluded.close_price, close_price_as_of = excluded.close_price_as_of, currency = excluded.currency",
+            params![s.id, s.name, s.ticker, s.kind, s.close_price, s.close_price_as_of, s.currency],
+        )?;
+    }
+    let mut cleared: HashSet<String> = HashSet::new();
+    for h in &batch.holdings {
+        let Some(acc) = account_id(&tx, &h.account_provider_id)? else { continue };
+        if cleared.insert(acc.clone()) {
+            tx.execute("DELETE FROM holding WHERE account_id = ?1", [&acc])?;
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO holding(account_id, security_id, quantity, price, value, cost_basis, as_of) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![acc, h.security_id, h.quantity, h.price, h.value, h.cost_basis, balance_date],
+        )?;
+    }
+    for i in &batch.inv_txns {
+        let Some(acc) = account_id(&tx, &i.account_provider_id)? else { continue };
+        tx.execute(
+            "INSERT INTO inv_txn(id, account_id, security_id, date, name, type, subtype, quantity, price, amount, fees)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET date = excluded.date, name = excluded.name, type = excluded.type, subtype = excluded.subtype,
+               quantity = excluded.quantity, price = excluded.price, amount = excluded.amount, fees = excluded.fees",
+            params![i.provider_id, acc, i.security_id, i.date, i.name, i.kind, i.subtype, i.quantity, i.price, i.amount, i.fees],
+        )?;
+    }
+    for d in &batch.debts {
+        let Some(acc) = account_id(&tx, &d.account_provider_id)? else { continue };
+        // Terms the user typed in by hand are not overwritten by the provider.
+        tx.execute(
+            "INSERT INTO debt_terms(account_id, apr_bp, min_payment, next_due, last_payment, last_payment_date, original_principal, maturity_date, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'plaid')
+             ON CONFLICT(account_id) DO UPDATE SET apr_bp = excluded.apr_bp, min_payment = excluded.min_payment, next_due = excluded.next_due,
+               last_payment = excluded.last_payment, last_payment_date = excluded.last_payment_date,
+               original_principal = excluded.original_principal, maturity_date = excluded.maturity_date
+             WHERE debt_terms.source != 'manual'",
+            params![acc, d.apr_bp, d.min_payment, d.next_due, d.last_payment, d.last_payment_date, d.original_principal, d.maturity_date],
+        )?;
     }
 
     let ids: Vec<i64> = touched.into_iter().collect();

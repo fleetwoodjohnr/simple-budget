@@ -3,10 +3,12 @@
 
 pub mod categorize;
 pub mod db;
+pub mod demo;
 pub mod ingest;
 pub mod keys;
 pub mod money;
 pub mod paths;
+pub mod recurring;
 pub mod transfers;
 
 use serde::{Deserialize, Serialize};
