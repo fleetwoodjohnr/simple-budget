@@ -66,7 +66,14 @@ function cellOut(v: Value, c: VisualColumn, t: FieldType): string | number | boo
 /** A chart's result as a Simple Visual file. */
 export function toVisual(spec: Pick<ChartSpec, 'type' | 'title'>, r: Result, appVersion: string): Visual {
   const cols = r.cols.slice(0, 50)
-  const columns = cols.map(column)
+  const seen = new Set<string>()
+  const columns = cols.map((c) => {
+    const v = column(c)
+    // Names are unique, ignoring case: "Amount (2)" for a repeat.
+    for (let n = 2; seen.has(v.name.toLowerCase()); n++) v.name = `${(c.label || c.id).slice(0, 190)} (${n})`
+    seen.add(v.name.toLowerCase())
+    return v
+  })
   return {
     format: 'simple-visual',
     version: 1,

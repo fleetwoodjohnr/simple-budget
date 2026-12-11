@@ -97,9 +97,14 @@ impl Visual {
         if self.columns.is_empty() || self.columns.len() > MAX_COLUMNS {
             return Err(bad(format!("it has to have 1 to {MAX_COLUMNS} columns")));
         }
+        let mut names = std::collections::HashSet::new();
         for c in &self.columns {
             if c.name.is_empty() {
                 return Err(bad("a column has no name"));
+            }
+            // Case-insensitively, as databases (Simple Viz's DuckDB) compare column names.
+            if !names.insert(c.name.to_lowercase()) {
+                return Err(bad(format!("two columns are named {}", c.name)));
             }
             text(&c.name, 200, "a column name")?;
             if !["dimension", "measure"].contains(&c.role.as_str()) {
@@ -167,6 +172,9 @@ pub fn parse(bytes: &[u8]) -> Result<Visual> {
 
 /// Checks and writes a file whole (temporary file, then rename), readable only by its owner.
 pub fn write(path: &Path, v: &Visual) -> Result<()> {
+    if path.extension().is_none_or(|e| e != EXT) {
+        return Err(Error::Invalid("Simple Budget writes shared charts only to .svisual files.".into()));
+    }
     v.validate()?;
     let bytes = serde_json::to_vec(v).map_err(|e| Error::Invalid(e.to_string()))?;
     if bytes.len() as u64 > MAX_BYTES {
@@ -274,6 +282,7 @@ mod tests {
         let mut bad = v.clone();
         bad.rows[0][2] = Value::String("1".into());
         assert!(write(&p, &bad).is_err());
+        assert!(write(&d.path().join("notes.txt"), &v).is_err(), "only .svisual files");
         assert_eq!(read(&p).unwrap(), v, "a refused write leaves the file as it was");
 
         std::fs::write(&p, vec![b' '; MAX_BYTES as usize + 1]).unwrap();

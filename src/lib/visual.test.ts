@@ -51,6 +51,10 @@ describe('Simple Visual files', () => {
     ])
     expect(v.result.rows[0]).toEqual(['East', 'Yes', '2026-12-01T09:30:00Z', 125000.5, 310])
   })
+  it('gives repeated column names a number', () => {
+    const r: Result = { ...spending, cols: spending.cols.map((c) => ({ ...c, label: c.kind === 'measure' ? 'Amount' : c.label })) }
+    expect(toVisual({ type: 'table', title: '' }, r, '0.2.0').columns.map((c) => c.name)).toEqual(['Month', 'Category', 'Amount', 'Amount (2)'])
+  })
   it('keeps markup as text and draws an unknown chart as a table', () => {
     const v = fromVisual(fixture('ok-html-text.svisual'))
     expect(v.type).toBe('table')

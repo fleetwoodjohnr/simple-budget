@@ -47,7 +47,7 @@ A column:
 
 | Field | Required | What it is |
 |---|---|---|
-| `name` | yes | 1 to 200 characters. |
+| `name` | yes | 1 to 200 characters, different from every other column's name, ignoring case. |
 | `role` | yes | `"dimension"` (categories, dates: what the chart is split by) or `"measure"` (the numbers). |
 | `type` | yes | `"text"`, `"number"`, `"date"` (`YYYY-MM-DD`), `"datetime"` (RFC 3339) or `"boolean"`. A measure is always `"number"`. |
 | `grain` | no | For a date: `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`. Each value is the first day of its period. |

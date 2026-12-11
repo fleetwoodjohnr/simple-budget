@@ -311,7 +311,8 @@ export function VisualView({ id, title, version }: { id: string; title: boolean;
   const load = useCallback(
     () =>
       api.visualRead(id).then(
-        (l) => setS({ v: fromVisual(l.visual), file: l.fileName, from: l.visual.source?.app || 'another app', at: l.visual.updatedAt }),
+        // Unchanged since the last read: keep the drawn chart as it is.
+        (l) => setS((p) => (p && 'v' in p && l.visual.updatedAt && p.at === l.visual.updatedAt && p.file === l.fileName ? p : { v: fromVisual(l.visual), file: l.fileName, from: l.visual.source?.app || 'another app', at: l.visual.updatedAt })),
         (e) => setS({ error: errorMessage(e), missing: isCmdError(e) && e.code === 'missing' }),
       ),
     [id],

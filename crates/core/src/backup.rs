@@ -62,6 +62,8 @@ pub fn create(conn: &Connection, profile: Profile, dest: &Path, password: &Secre
         if !connections {
             conn.execute("DELETE FROM bk.secret", [])?;
         }
+        // Files linked with Simple Viz were picked on this computer: a restore elsewhere must not write there.
+        conn.execute("DELETE FROM bk.setting WHERE key LIKE 'visual.%'", [])?;
         for (k, v) in [
             ("profile", profile.as_str().to_string()),
             ("created_at", crate::now_iso()),
@@ -148,15 +150,18 @@ pub fn restore(profile_dir: &Path, slot: &mut Option<Session>, src: &Path, passw
         c.query_row("SELECT sqlcipher_export('fresh', 'bk')", [], |_| Ok(()))?;
         c.execute_batch(&format!("PRAGMA fresh.user_version = {};", info.schema))?;
         c.execute("DELETE FROM fresh.setting WHERE key LIKE ?1", [format!("{META}%")])?;
+        c.execute("ATTACH DATABASE ?1 AS cur KEY ?2", params![path_str(&live)?, s.key.pragma().as_str()])?;
         if !info.connections {
-            c.execute("ATTACH DATABASE ?1 AS cur KEY ?2", params![path_str(&live)?, s.key.pragma().as_str()])?;
             c.execute(
                 "INSERT OR REPLACE INTO fresh.secret(key, value) SELECT key, value FROM cur.secret
                  WHERE key NOT LIKE 'plaid.token.%' OR substr(key, 13) IN (SELECT id FROM fresh.item)",
                 [],
             )?;
-            c.execute_batch("DETACH DATABASE cur;")?;
         }
+        // Simple Viz links are this computer's: keep this profile's, never a backup's (older backups had them).
+        c.execute("DELETE FROM fresh.setting WHERE key LIKE 'visual.%'", [])?;
+        c.execute("INSERT INTO fresh.setting(key, value) SELECT key, value FROM cur.setting WHERE key LIKE 'visual.%'", [])?;
+        c.execute_batch("DETACH DATABASE cur;")?;
         c.execute(
             "UPDATE fresh.item SET status = 'error', status_detail = 'Restored without this bank''s connection. Remove it and connect the bank again.'
              WHERE 'plaid.token.' || id NOT IN (SELECT key FROM fresh.secret)",
@@ -317,8 +322,15 @@ mod tests {
         let dir = paths.profile_dir(Profile::Sandbox);
         let file = root.path().join(format!("b.{EXT}"));
         let s = slot.as_ref().unwrap();
+        db::set_setting(&s.conn, "visual.out.dash/t1", "/here/a.svisual").unwrap();
         create(&s.conn, Profile::Sandbox, &file, &pw(), false).unwrap();
         assert_eq!(secrets(&file, PW), 0, "no tokens or Plaid secret in the backup by default");
+        let c = db::connect(None).unwrap();
+        c.execute("ATTACH DATABASE ?1 AS bk KEY ?2", params![file.to_str().unwrap(), PW]).unwrap();
+        let links: i64 = c.query_row("SELECT count(*) FROM bk.setting WHERE key LIKE 'visual.%'", [], |r| r.get(0)).unwrap();
+        assert_eq!(links, 0, "no paths picked on this computer");
+        drop(c);
+        db::set_setting(&s.conn, "visual.in.v1", "/here/b.svisual").unwrap();
         let raw = std::fs::read(&file).unwrap();
         assert!(!raw.windows(8).any(|w| w == b"original"), "encrypted on disk");
 
@@ -331,6 +343,8 @@ mod tests {
         let s = slot.as_ref().unwrap();
         assert_eq!(db::get_setting(&s.conn, "note").unwrap().as_deref(), Some("original"));
         assert!(db::get_setting(&s.conn, "backup_meta.profile").unwrap().is_none());
+        assert_eq!(db::get_setting(&s.conn, "visual.in.v1").unwrap().as_deref(), Some("/here/b.svisual"), "this computer's links are kept");
+        assert_eq!(db::get_setting(&s.conn, "visual.out.dash/t1").unwrap().as_deref(), Some("/here/a.svisual"));
         // The bank in the backup keeps this profile's token, so it doesn't need connecting again.
         assert_eq!(
             db::get_secret(&s.conn, "plaid.token.item-1").unwrap().map(|t| t.expose_secret().to_string()).as_deref(),

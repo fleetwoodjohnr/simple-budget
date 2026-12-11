@@ -85,11 +85,12 @@ pub fn valid_ticker(t: &str) -> bool {
 }
 
 /// The symbols of the open profile's holdings worth a quote, largest holdings first, and how many
-/// were left out over the limit. Cash positions and symbols that aren't plain tickers are skipped.
+/// were left out over the limit. Only stocks, ETFs and funds: a crypto `BTC` or `ETH` is also a US ETF's
+/// symbol, and would be valued at its price. Symbols that aren't plain tickers are skipped.
 pub fn tickers(conn: &Connection) -> Result<(Vec<String>, usize)> {
     let mut st = conn.prepare(
         "SELECT s.ticker FROM holding h JOIN security s ON s.id = h.security_id
-         WHERE s.ticker IS NOT NULL AND COALESCE(s.type, '') NOT IN ('cash', 'loan')
+         WHERE s.ticker IS NOT NULL AND s.type IN ('equity', 'etf', 'mutual fund')
          GROUP BY s.ticker ORDER BY SUM(COALESCE(h.value, 0)) DESC",
     )?;
     let mut seen = std::collections::HashSet::new();
@@ -211,12 +212,13 @@ mod tests {
         conn.execute_batch(
             "INSERT INTO account(id, source, name, type, created_at) VALUES ('a', 'plaid', 'Brokerage', 'investment', 'x');
              INSERT INTO security(id, ticker, type) VALUES ('s1', 'VTI', 'etf'), ('s2', 'aapl', 'equity'), ('s3', 'CUR:USD', 'cash'),
-               ('s4', 'X Y', 'equity'), ('s5', NULL, 'mutual fund');
+               ('s4', 'X Y', 'equity'), ('s5', NULL, 'mutual fund'), ('s6', 'BTC', 'cryptocurrency'), ('s7', 'VFIAX', 'mutual fund');
              INSERT INTO holding(account_id, security_id, quantity, value, as_of) VALUES ('a', 's1', '1', 100, 'x'), ('a', 's2', '1', 900, 'x'),
-               ('a', 's3', '1', 5000, 'x'), ('a', 's4', '1', 1, 'x'), ('a', 's5', '1', 1, 'x');",
+               ('a', 's3', '1', 5000, 'x'), ('a', 's4', '1', 1, 'x'), ('a', 's5', '1', 1, 'x'), ('a', 's6', '1', 9000, 'x'),
+               ('a', 's7', '1', 50, 'x');",
         )
         .unwrap();
-        assert_eq!(tickers(&conn).unwrap(), (vec!["AAPL".to_string(), "VTI".to_string()], 0));
+        assert_eq!(tickers(&conn).unwrap(), (vec!["AAPL".to_string(), "VTI".to_string(), "VFIAX".to_string()], 0));
     }
 
     #[tokio::test]
