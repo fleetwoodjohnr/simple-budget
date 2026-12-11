@@ -21,7 +21,6 @@ pub struct Collected {
     pub added: Vec<map::Transaction>,
     pub modified: Vec<map::Transaction>,
     pub removed: Vec<String>,
-    pub accounts: Vec<map::Account>,
     pub next_cursor: Option<String>,
 }
 
@@ -43,9 +42,6 @@ where
                     out.added.extend(p.added);
                     out.modified.extend(p.modified);
                     out.removed.extend(p.removed.into_iter().map(|r| r.transaction_id));
-                    if !p.accounts.is_empty() {
-                        out.accounts = p.accounts;
-                    }
                     // An empty cursor means Plaid has nothing ready yet: keep the old one.
                     let next = Some(p.next_cursor).filter(|c| !c.is_empty()).or(cursor.clone());
                     if !p.has_more {
@@ -118,16 +114,14 @@ pub async fn fetch(client: &Client, job: &Job) -> Result<Fetched, PlaidError> {
 
     let inst = Some(job.institution.as_str());
     let mut batch = IngestBatch { source: "plaid".into(), item_id: Some(job.item_id.clone()), ..Default::default() };
-    // Balances come with the sync; if this update had none, the free /accounts/get supplies them.
-    let accounts = if data.accounts.is_empty() {
-        #[derive(Deserialize)]
-        struct R {
-            accounts: Vec<map::Account>,
-        }
-        client.post::<R>("/accounts/get", json!({"access_token": token})).await?.accounts
-    } else {
-        data.accounts
-    };
+    // Balances of every account come from the free /accounts/get. The sync's own `accounts` lists only
+    // accounts with transactions in that update and never investment accounts, so relying on it left
+    // those balances as they were at the first sync.
+    #[derive(Deserialize)]
+    struct R {
+        accounts: Vec<map::Account>,
+    }
+    let accounts = client.post::<R>("/accounts/get", json!({"access_token": token})).await?.accounts;
     batch.accounts = accounts.iter().map(|a| map::account(a, inst)).collect::<Result<_, _>>()?;
     batch.added = data.added.iter().map(map::transaction).collect::<Result<_, _>>()?;
     batch.modified = data.modified.iter().map(map::transaction).collect::<Result<_, _>>()?;
@@ -293,6 +287,78 @@ mod tests {
         })
         .await;
         assert_eq!(r.unwrap_err().code(), "ITEM_LOGIN_REQUIRED");
+    }
+
+    /// A stub Plaid on 127.0.0.1: answers each request by path, one request per connection.
+    fn stub(routes: &'static [(&'static str, &'static str)]) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for _ in 0..routes.len() {
+                let (stream, _) = listener.accept().unwrap();
+                let mut r = BufReader::new(stream);
+                let mut line = String::new();
+                r.read_line(&mut line).unwrap();
+                let path = line.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let mut len = 0;
+                loop {
+                    let mut h = String::new();
+                    r.read_line(&mut h).unwrap();
+                    if h == "\r\n" {
+                        break;
+                    }
+                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap();
+                    }
+                }
+                r.read_exact(&mut vec![0; len]).unwrap();
+                let body = routes.iter().find(|(p, _)| *p == path).map_or("{}", |(_, b)| b);
+                let mut w = r.into_inner();
+                write!(
+                    w,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                seen.push(path);
+            }
+            seen
+        });
+        (base, h)
+    }
+
+    #[tokio::test]
+    async fn every_account_gets_its_balance_not_only_those_in_the_sync() {
+        // The sync lists only the checking account (it had a transaction); the investment account, like a
+        // trust or brokerage account, is never in it. Its new balance must still arrive.
+        let (base, server) = stub(&[
+            (
+                "/transactions/sync",
+                r#"{"added":[{"transaction_id":"t1","account_id":"chk","amount":5,"iso_currency_code":"USD","date":"2026-12-01","name":"X","pending":false}],
+                    "modified":[],"removed":[],"next_cursor":"c1","has_more":false,
+                    "accounts":[{"account_id":"chk","balances":{"current":100,"available":100,"iso_currency_code":"USD"},"name":"Checking","type":"depository"}]}"#,
+            ),
+            (
+                "/accounts/get",
+                r#"{"accounts":[{"account_id":"chk","balances":{"current":100,"available":100,"iso_currency_code":"USD"},"name":"Checking","type":"depository"},
+                                {"account_id":"trust","balances":{"current":25000.5,"iso_currency_code":"USD"},"name":"Family Trust","type":"investment"}]}"#,
+            ),
+        ]);
+        let client = Client::with_base(&base, "id", SecretString::from("s")).unwrap();
+        let job = Job {
+            item_id: "item".into(),
+            institution: "Bank".into(),
+            token: SecretString::from("tok"),
+            cursor: None,
+            products: vec!["transactions".into()],
+            inv_from: "2026-01-01".into(),
+        };
+        let f = fetch(&client, &job).await.unwrap();
+        assert_eq!(server.join().unwrap(), ["/transactions/sync", "/accounts/get"]);
+        let bal: Vec<(&str, Option<i64>)> = f.batch.accounts.iter().map(|a| (a.provider_id.as_str(), a.balance_current)).collect();
+        assert_eq!(bal, [("chk", Some(10_000)), ("trust", Some(2_500_050))]);
     }
 
     #[test]

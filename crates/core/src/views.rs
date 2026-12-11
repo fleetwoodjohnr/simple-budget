@@ -187,6 +187,8 @@ pub struct TxnQuery {
     pub max_amount: Option<i64>,
     /// uncategorized | uncertain | duplicate | transfer | split | any
     pub review: Option<String>,
+    /// pending | posted
+    pub status: Option<String>,
     pub include_deleted: bool,
     pub sort: Option<String>,
     pub desc: bool,
@@ -275,6 +277,11 @@ pub fn txn_where(q: &TxnQuery) -> (String, Vec<Box<dyn ToSql>>) {
     if let Some(v) = q.max_amount {
         w.push("abs(t.amount) <= ?".into());
         p.push(Box::new(v));
+    }
+    match q.status.as_deref() {
+        Some("pending") => w.push("t.pending = 1".into()),
+        Some("posted") => w.push("t.pending = 0".into()),
+        _ => {}
     }
     match q.review.as_deref() {
         Some("any") => w.push("t.review IS NOT NULL".into()),
@@ -574,4 +581,34 @@ pub fn docs(conn: &Connection, kind: &str) -> Result<Vec<Doc>> {
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ingest::{
+        IngestBatch, apply,
+        tests::{acct, t},
+    };
+
+    #[test]
+    fn pending_and_posted_filters() {
+        let (_d, mut conn) = crate::db::test_db();
+        let mut p = t("p1", "chk", "2026-12-10", -1200, "COFFEE", None);
+        p.pending = true;
+        let batch = IngestBatch {
+            source: "plaid".into(),
+            accounts: vec![acct("chk", "depository", 100_000)],
+            added: vec![p, t("t1", "chk", "2026-12-01", -5000, "RENT", None)],
+            ..Default::default()
+        };
+        apply(&mut conn, &batch).unwrap();
+        let q = |status: Option<&str>| {
+            let r = transactions(&conn, &TxnQuery { status: status.map(Into::into), limit: 50, ..Default::default() }).unwrap();
+            r.rows.iter().map(|r| (r.description.clone(), r.pending)).collect::<Vec<_>>()
+        };
+        assert_eq!(q(Some("pending")), [("COFFEE".to_string(), true)]);
+        assert_eq!(q(Some("posted")), [("RENT".to_string(), false)]);
+        assert_eq!(q(None).len(), 2);
+    }
 }

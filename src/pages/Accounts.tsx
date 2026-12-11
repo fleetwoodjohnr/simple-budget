@@ -1,21 +1,41 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Eye, EyeOff, Landmark, MoreHorizontal, Plus } from 'lucide-react'
 import { mutate, set, useApp } from '../app/store'
+import { showTransactions } from './Transactions'
 import { api } from '../lib/ipc'
 import * as F from '../lib/finance'
 import { formatMoney, parseMoney, toDecimal } from '../lib/money'
 import { ACCOUNT_GROUPS, accountLabel } from '../lib/names'
-import type { Account, AccountType } from '../lib/types'
+import type { Account, AccountType, Facts } from '../lib/types'
 import { Btn, Field, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Modal, IconBtn, Switch, cx, inputCls } from '../ui'
 import { Card, Empty, Page } from '../ui/page'
 import { connectBank } from '../app/bank'
 
 const KIND_LABEL: Record<AccountType, string> = { depository: 'Checking or savings', credit: 'Credit card', loan: 'Loan or mortgage', investment: 'Investment or retirement', property: 'Home, vehicle or other asset', other: 'Other' }
 
-function balanceNote(a: Account) {
+export function balanceNote(a: Account) {
   if (!a.balanceAsOf) return 'No balance yet'
-  const when = new Date(a.balanceAsOf).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  return a.balanceSource === 'cached' ? `Bank balance as of ${when}` : a.balanceSource === 'live' ? `Live balance, ${when}` : `Entered by you, ${when}`
+  const d = new Date(a.balanceAsOf)
+  const when = d.toDateString() === new Date().toDateString() ? `today ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  // A synced balance is what the bank last reported through Plaid, as of the sync: banks refresh it about daily.
+  return a.balanceSource === 'cached' ? `Synced ${when}` : a.balanceSource === 'live' ? `Live balance, ${when}` : `Entered by you, ${when}`
+}
+
+const SYNCED_TIP = 'The balance your bank last reported through Plaid, fetched at this time. Banks update it about once a day.'
+
+/** Pending transactions per account: how many and their total. */
+function pendingByAccount(f: Facts) {
+  const out = new Map<string, { n: number; sum: number }>()
+  const seen = new Set<number>()
+  for (let i = 0; i < f.date.length; i++) {
+    if (!(f.flags[i] & F.PENDING)) continue
+    const e = out.get(f.account[i]) ?? { n: 0, sum: 0 }
+    // Split lines share a transaction: count it once, add every line.
+    if (!seen.has(f.txn[i])) (seen.add(f.txn[i]), e.n++)
+    e.sum += f.amount[i]
+    out.set(f.account[i], e)
+  }
+  return out
 }
 
 export function AddAccount({ onClose, kind: initialKind = 'depository' }: { onClose: () => void; kind?: AccountType }) {
@@ -148,6 +168,8 @@ type Edit = { kind: 'add' } | { kind: 'balance' | 'rename' | 'delete'; a: Accoun
 
 export function Accounts() {
   const accounts = useApp((s) => s.data!.accounts)
+  const facts = useApp((s) => s.data!.facts)
+  const pending = useMemo(() => pendingByAccount(facts), [facts])
   const profile = useApp((s) => s.profile)
   const [edit, setEdit] = useState<Edit>(null)
   const [showHidden, setShowHidden] = useState(false)
@@ -203,8 +225,16 @@ export function Accounts() {
                     </div>
                     <div className="text-right">
                       <p className="text-[13px] font-semibold tabular">{a.balanceCurrent === null ? '—' : formatMoney(a.balanceCurrent)}</p>
-                      <p className="text-[11.5px] text-text-3">{balanceNote(a)}</p>
+                      <p className="text-[11.5px] text-text-3" title={a.balanceSource === 'cached' ? SYNCED_TIP : undefined}>
+                        {balanceNote(a)}
+                      </p>
                       {a.kind === 'credit' && a.creditLimit !== null && <p className="text-[11.5px] text-text-3">{formatMoney(a.creditLimit - (a.balanceCurrent ?? 0))} available</p>}
+                      {a.kind === 'depository' && a.balanceAvailable !== null && a.balanceAvailable !== a.balanceCurrent && <p className="text-[11.5px] text-text-3">{formatMoney(a.balanceAvailable)} available</p>}
+                      {pending.has(a.id) && (
+                        <button type="button" className="text-[11.5px] font-medium text-accent-ink hover:underline" onClick={() => showTransactions({ sort: 'date', desc: true, accounts: [a.id], status: 'pending' })}>
+                          {pending.get(a.id)!.n} pending · {formatMoney(pending.get(a.id)!.sum, { sign: 'always' })}
+                        </button>
+                      )}
                     </div>
                     <Menu>
                       <MenuTrigger asChild>

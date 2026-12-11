@@ -9,6 +9,8 @@ import type { Account, AccountType, Balances, Facts, TxnKind } from './types'
 
 export const SPENDING_KINDS: ReadonlySet<TxnKind> = new Set(['expense', 'interest', 'refund', 'reimbursement'])
 export const INCOME_KINDS: ReadonlySet<TxnKind> = new Set(['income'])
+/** Facts.flags bits. */
+export const PENDING = 1
 export const EXCLUDED = 2
 
 export const isLiability = (t: AccountType) => t === 'credit' || t === 'loan'

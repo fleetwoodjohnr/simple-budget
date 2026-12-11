@@ -131,6 +131,7 @@ export interface TxnQuery {
   minAmount?: number
   maxAmount?: number
   review?: string
+  status?: 'pending' | 'posted'
   includeDeleted?: boolean
   sort?: 'date' | 'amount' | 'merchant' | 'description' | 'category' | 'account'
   desc?: boolean

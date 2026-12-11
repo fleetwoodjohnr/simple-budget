@@ -3,7 +3,7 @@
 // many at once; arrow keys move, Space ticks, Enter opens, Escape closes.
 
 import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowLeftRight, Clock, EyeOff, Paperclip, Plus, Search, Split, StickyNote, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowLeftRight, EyeOff, Paperclip, Plus, Search, Split, StickyNote, X } from 'lucide-react'
 import { mutate, set, useApp } from '../app/store'
 import { AccountSelect, CategorySelect, KindSelect } from '../app/pickers'
 import { api } from '../lib/ipc'
@@ -127,7 +127,7 @@ export function Transactions() {
     e.preventDefault()
   }
 
-  const filtered = !!(f.search || f.accounts?.length || f.categories?.length || f.kinds?.length || f.from || f.to || f.review || f.merchants?.length || f.tags?.length)
+  const filtered = !!(f.search || f.accounts?.length || f.categories?.length || f.kinds?.length || f.from || f.to || f.review || f.status || f.merchants?.length || f.tags?.length)
   const head = (label: string, s?: Sort, right?: boolean) => (
     <button type="button" disabled={!s} onClick={() => s && sortBy(s)} className={cx('flex items-center gap-1 truncate font-medium', right && 'justify-end', s && 'hover:text-text')}>
       {label}
@@ -143,7 +143,16 @@ export function Transactions() {
       <div className="flex min-w-0 flex-1 flex-col px-6 pb-4 pt-5">
         <header className="mb-3 flex flex-wrap items-center gap-2">
           <h1 className="mr-3 text-[22px] font-semibold tracking-[-0.015em]">Transactions</h1>
-          <Segmented label="Show" value={f.review ? 'review' : 'all'} onChange={(v) => setF({ ...f, review: v === 'review' ? 'any' : undefined })} options={[{ value: 'all', label: 'All' }, { value: 'review', label: 'Needs review' }]} />
+          <Segmented
+            label="Show"
+            value={f.review ? 'review' : f.status === 'pending' ? 'pending' : 'all'}
+            onChange={(v) => setF({ ...f, review: v === 'review' ? 'any' : undefined, status: v === 'pending' ? 'pending' : undefined })}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'review', label: 'Needs review' },
+            ]}
+          />
           <div className="flex-1" />
           <Btn onClick={() => set({ dialog: { kind: 'rules' } })}>Rules</Btn>
           <Btn onClick={() => set({ dialog: { kind: 'import' } })}>Import file</Btn>
@@ -214,7 +223,15 @@ export function Transactions() {
             onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
             className="relative min-h-0 flex-1 overflow-y-auto outline-none"
           >
-            {totals && total === 0 && <p className="px-4 py-10 text-center text-[13px] text-text-2">{filtered ? 'No transactions match these filters.' : 'No transactions yet. Connect a bank, import a file or add one by hand.'}</p>}
+            {totals && total === 0 && (
+              <p className="mx-auto max-w-[520px] px-4 py-10 text-center text-[13px] text-text-2">
+                {f.status === 'pending'
+                  ? 'No pending transactions. Not every bank sends pending transactions through Plaid, and Plaid checks your bank for new ones a few times a day, so a purchase can show up at your bank first.'
+                  : filtered
+                    ? 'No transactions match these filters.'
+                    : 'No transactions yet. Connect a bank, import a file or add one by hand.'}
+              </p>
+            )}
             <div style={{ height: total * ROW }} />
             {Array.from({ length: Math.max(0, last - first) }, (_, k) => {
               const i = first + k
@@ -227,6 +244,7 @@ export function Transactions() {
                       <span className="tabular text-text-2">{dateLabel(r.date, !sameYear(r.date))}</span>
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="max-w-full shrink-0 truncate font-medium">{r.merchant ?? r.description}</span>
+                        {r.pending && <span className="shrink-0 self-center rounded bg-warn/15 px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-text-2">Pending</span>}
                         {r.merchant && <span className="min-w-0 truncate text-[12px] text-text-3">{r.description}</span>}
                       </span>
                       <span className="flex min-w-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -293,7 +311,6 @@ const sameYear = (d: string) => Number(d.slice(0, 4)) === thisYear
 function Flags({ r }: { r: TxnRow }) {
   const flags: [string, ReactNode][] = []
   if (r.review) flags.push(['Needs review', <span className="block size-2 rounded-full bg-warn" />])
-  if (r.pending) flags.push(['Pending', <Clock className="size-3.5" />])
   if (r.transferStatus === 'suggested' || r.transferStatus === 'confirmed') flags.push([r.transferStatus === 'suggested' ? 'Possible transfer' : 'Transfer', <ArrowLeftRight className="size-3.5" />])
   if (r.splits) flags.push(['Split', <Split className="size-3.5" />])
   if (r.notes) flags.push(['Has notes', <StickyNote className="size-3.5" />])

@@ -58,12 +58,12 @@ export function ChartBuilder({ initial, data, save, close }: { initial: ChartSpe
     } else {
       if ('expr' in f || f.agg) return
       const d: Dim = { field: id, ...(f.type === 'date' ? { grain: 'month' as const } : {}) }
-      // Tables take up to four dimensions; charts two.
+      // Tables take up to five dimensions; charts two.
       const dims = q.dims.filter((x) => x.field !== id)
       if (target === 'x') dims[0] = d
       else if (spec.type === 'table' && dims.length) dims.push(d)
       else dims[1] = d
-      setQ({ dims: dims.filter(Boolean).slice(0, spec.type === 'table' ? 4 : 2) })
+      setQ({ dims: dims.filter(Boolean).slice(0, spec.type === 'table' ? 5 : 2) })
     }
   }
 

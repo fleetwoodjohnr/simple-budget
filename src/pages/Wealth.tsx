@@ -12,7 +12,7 @@ import { formatMoney } from '../lib/money'
 import type { Account, InvTxn } from '../lib/types'
 import { Btn, Segmented, cx } from '../ui'
 import { Card, Empty, Kpi, Page } from '../ui/page'
-import { AddAccount, EditBalance } from './Accounts'
+import { AddAccount, EditBalance, balanceNote } from './Accounts'
 import { lineOpt } from './Debt'
 import { investmentChange, investmentHistory, invFlow } from '../lib/invest'
 
@@ -244,7 +244,7 @@ export function Investments() {
               <tr key={a.id} className="border-b border-border last:border-0">
                 <td className="px-4 py-2 font-medium">{a.name}</td>
                 <td className="px-3 py-2 text-text-2">{RETIREMENT.test(a.subtype ?? '') || RETIREMENT.test(a.name) ? `Retirement${a.subtype ? ` (${a.subtype})` : ''}` : (a.subtype ? a.subtype[0].toUpperCase() + a.subtype.slice(1) : 'Investment')}</td>
-                <td className="px-3 py-2 text-text-3">{a.balanceAsOf ? `as of ${dateLabel(a.balanceAsOf.slice(0, 10), true)}` : ''}</td>
+                <td className="px-3 py-2 text-text-3">{balanceNote(a)}</td>
                 <td className="px-4 py-2 text-right font-medium tabular">{formatMoney(a.balanceCurrent ?? 0)}</td>
               </tr>
             ))}

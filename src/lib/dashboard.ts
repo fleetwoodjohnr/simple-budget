@@ -69,7 +69,7 @@ function parseQuery(v: unknown): Query | null {
   if (!isObj(v)) return null
   const src = SOURCES.find((s) => s.id === v.source)
   if (!src) return null
-  const dims: Dim[] = (Array.isArray(v.dims) ? v.dims.slice(0, 4) : []).flatMap((d) => (isObj(d) && str(d.field, 100) ? [{ field: d.field as string, ...(oneOf(d.grain, GRAINS) ? { grain: d.grain as Dim['grain'] } : {}) }] : []))
+  const dims: Dim[] = (Array.isArray(v.dims) ? v.dims.slice(0, 5) : []).flatMap((d) => (isObj(d) && str(d.field, 100) ? [{ field: d.field as string, ...(oneOf(d.grain, GRAINS) ? { grain: d.grain as Dim['grain'] } : {}) }] : []))
   const measures: Measure[] = (Array.isArray(v.measures) ? v.measures.slice(0, 8) : []).flatMap((m) => (isObj(m) && str(m.field, 100) ? [{ field: m.field as string, ...(oneOf(m.agg, AGGS) ? { agg: m.agg as Measure['agg'] } : {}) }] : []))
   const filters: Filter[] = (Array.isArray(v.filters) ? v.filters.slice(0, 20) : []).flatMap((f) => {
     if (!isObj(f) || !str(f.field, 100) || !oneOf(f.op, OPS)) return []
@@ -133,12 +133,12 @@ export function parseDashboard(v: unknown): Dashboard | null {
  *  and not bills coming up (their dates are in the future). */
 export const followsDates = (q: Query) => !!SOURCES.find((s) => s.id === q.source)?.date && q.source !== 'recurring' && q.range.preset !== 'all'
 
-/** A chart's query with the dashboard's range, comparison and filters applied. */
-export function withDashboard(q: Query, d: Pick<Dashboard, 'range' | 'compare' | 'accounts' | 'categories'>): Query {
+/** A chart's query with the dashboard's range, comparison and category filter applied. The account
+ *  filter scopes the data itself (scopeToAccounts), so sources without an account field follow it too. */
+export function withDashboard(q: Query, d: Pick<Dashboard, 'range' | 'compare' | 'categories'>): Query {
   const src = SOURCES.find((s) => s.id === q.source)
   const has = (f: string) => !!src?.fields.some((x) => x.id === f)
   const filters = [...q.filters]
-  if (d.accounts.length && has('account')) filters.push({ field: 'account', op: 'in', values: d.accounts })
   if (d.categories.length && has('category')) filters.push({ field: 'category', op: 'in', values: d.categories })
   const dated = followsDates(q)
   return { ...q, filters, range: dated && d.range ? d.range : q.range, compare: dated && d.compare && d.compare !== 'none' ? d.compare : q.compare }
@@ -205,7 +205,7 @@ export const TEMPLATES: { id: string; name: string; about: string; make: () => D
           big(chart('line', 'Account balances', q('balances', [month, { field: 'account' }], [{ field: 'balance' }], 'last_12'))),
           big(chart('table', 'Recurring expenses', q('recurring', [{ field: 'name' }, { field: 'frequency' }, { field: 'next' }], [{ field: 'amount' }, { field: 'monthly' }], 'all', { filters: [{ field: 'direction', op: 'in', values: ['Money out'] }], sort: { col: 4, desc: true } }))),
           big(chart('stacked', 'Spending trend by category', q('transactions', [month, { field: 'category' }], [{ field: 'spending' }], 'last_12')), 12, 5),
-          big(chart('table', 'Recent transactions', q('transactions', [{ field: 'date', grain: 'day' }, { field: 'merchant' }, { field: 'category' }, { field: 'account' }], [{ field: 'amount' }], 'last_3', { sort: { col: 0, desc: true }, limit: 12, filters: [{ field: 'type', op: 'not_in', values: ['Transfer', 'Card payment'] }] })), 7, 6),
+          big(chart('table', 'Recent transactions', q('transactions', [{ field: 'date', grain: 'day' }, { field: 'merchant' }, { field: 'category' }, { field: 'account' }, { field: 'status' }], [{ field: 'amount' }], 'last_3', { sort: { col: 0, desc: true }, limit: 12, filters: [{ field: 'type', op: 'not_in', values: ['Transfer', 'Card payment'] }] })), 7, 6),
           big(chart('table', 'Accounts', q('balances', [{ field: 'account' }, { field: 'account_type' }], [{ field: 'balance' }], 'all')), 5, 6),
         ]),
       ),

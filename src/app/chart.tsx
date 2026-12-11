@@ -13,7 +13,7 @@ import { type Option, type Theme, fmt, option, theme, typeInfo } from '../lib/ch
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, withDashboard } from '../lib/dashboard'
 import { today as todayFn } from '../lib/finance'
 import { type CalcDef, type Result, run } from '../lib/query'
-import type { Ctx } from '../lib/sources'
+import { type Ctx, scopeToAccounts } from '../lib/sources'
 import { cx } from '../ui'
 import { useApp } from './store'
 
@@ -245,13 +245,15 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
   const dark = useApp((s) => s.dark)
   const query = dash ? withDashboard(spec.query, dash) : spec.query
   const qkey = JSON.stringify(query)
+  // The scoped data is memoized per filter, so its identity says when to run again.
+  const ctx = scope(data, dash)
   const result = useMemo(() => {
     try {
-      return run(query, data.ctx, data.calcs)
+      return run(query, ctx, data.calcs)
     } catch (e) {
       return { cols: [], rows: [], truncated: false, range: null, compareRange: null, errors: [(e as Error).message] } as Result
     }
-  }, [qkey, data.version])
+  }, [qkey, ctx, data.calcs])
   const info = typeInfo(spec.type)
   const t: Theme | null = useMemo(() => (info.render === 'echarts' ? theme() : null), [dark, info.render])
   const opt = useMemo(() => (t ? option(spec.type, result, spec.options, t) : null), [result, t, spec.type, JSON.stringify(spec.options)])
@@ -282,7 +284,10 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
   )
 })
 
+/** The data a chart on this dashboard sees: only the filtered accounts, when there's an account filter. */
+const scope = (data: ChartData, dash?: Pick<Dashboard, 'accounts'>) => (dash?.accounts.length ? scopeToAccounts(data.ctx, dash.accounts) : data.ctx)
+
 /** Runs a chart's query (for exporting its data). */
 export function runChart(spec: ChartSpec, data: ChartData, dash?: Pick<Dashboard, 'range' | 'compare' | 'accounts' | 'categories'>): Result {
-  return run(dash ? withDashboard(spec.query, dash) : spec.query, data.ctx, data.calcs)
+  return run(dash ? withDashboard(spec.query, dash) : spec.query, scope(data, dash), data.calcs)
 }

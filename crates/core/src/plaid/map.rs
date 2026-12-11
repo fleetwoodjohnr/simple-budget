@@ -91,8 +91,6 @@ pub struct SyncPage {
     pub modified: Vec<Transaction>,
     #[serde(default)]
     pub removed: Vec<Removed>,
-    #[serde(default)]
-    pub accounts: Vec<Account>,
     pub next_cursor: String,
     pub has_more: bool,
 }
@@ -419,7 +417,11 @@ mod tests {
         assert_eq!(t1.provider_category.as_deref(), Some("TRANSPORTATION_TAXIS_AND_RIDE_SHARES"));
         assert_eq!(transaction(&page.added[1]).unwrap().amount, 50_000, "a deposit is money in");
         assert_eq!(transaction(&page.added[2]).unwrap().amount, 0, "yen have no minor unit");
-        let a = account(&page.accounts[0], Some("First Platypus Bank")).unwrap();
+        let acct: Account = serde_json::from_str(
+            r#"{"account_id":"a1","balances":{"available":100,"current":110.1,"limit":null,"iso_currency_code":"USD"},"mask":"0000","name":"Plaid Checking","official_name":"Plaid Gold Standard 0% Interest Checking","type":"depository","subtype":"checking"}"#,
+        )
+        .unwrap();
+        let a = account(&acct, Some("First Platypus Bank")).unwrap();
         assert_eq!((a.balance_current, a.balance_available, a.credit_limit), (Some(11_010), Some(10_000), None));
     }
 

@@ -3,7 +3,7 @@
 // finance.ts and budget.ts, so a chart always agrees with the rest of the app (docs/CALCULATIONS.md).
 
 import * as B from './budget'
-import { EXCLUDED, INCOME_KINDS, SPENDING_KINDS, addMonths, isLiability, monthEnd, monthStart, netWorthSeries, signedBalance } from './finance'
+import { EXCLUDED, INCOME_KINDS, PENDING, SPENDING_KINDS, addMonths, isLiability, monthEnd, monthStart, netWorthSeries, signedBalance } from './finance'
 import { KIND_LABEL, categoryIndex } from './names'
 import type { Account, Balances, Category, DebtTerms, Facts, Frequency, Holding, Merchant, Recurring, Tag } from './types'
 import type { Value } from './calc'
@@ -73,6 +73,7 @@ const transactions: Source = {
     dim('type', 'Transaction type'),
     dim('tags', 'Tags'),
     dim('essential', 'Essential'),
+    dim('status', 'Status', 'text', 'Pending until the bank posts it.'),
     measure('amount', 'Amount', 'sum', 'money', 'Signed: money in is positive.'),
     measure('income', 'Income'),
     measure('spending', 'Spending', 'sum', 'money', 'Expenses and interest, minus refunds.'),
@@ -107,6 +108,7 @@ const transactions: Source = {
         KIND_LABEL[k],
         f.tags[i] ? f.tags[i].split(',').map((t) => tag.get(t) ?? t).join(', ') : '(none)',
         cat ? (cat.essential || root?.essential ? 'Essential' : 'Non-essential') : 'Non-essential',
+        f.flags[i] & PENDING ? 'Pending' : 'Posted',
         a,
         inc,
         spend,
@@ -291,5 +293,36 @@ const goals: Source = {
 }
 
 export const SOURCES: Source[] = [transactions, balances, networth, budgets, recurring, flows, holdings, debts, goals]
+
+const scoped = new WeakMap<Ctx, Map<string, Ctx>>()
+
+/** The data of only the named accounts (every account with each name), so every source, net worth and
+ *  budgets included, follows a dashboard's account filter. Memoized per data and filter. */
+export function scopeToAccounts(c: Ctx, names: string[]): Ctx {
+  const key = [...names].sort().join('\u0001')
+  let m = scoped.get(c)
+  if (!m) scoped.set(c, (m = new Map()))
+  const hit = m.get(key)
+  if (hit) return hit
+  const want = new Set(names)
+  const ids = new Set(c.accounts.filter((a) => want.has(a.name)).map((a) => a.id))
+  const keep = <T>(cols: T, account: string[]): T => {
+    const idx: number[] = []
+    for (let i = 0; i < account.length; i++) if (ids.has(account[i])) idx.push(i)
+    return Object.fromEntries(Object.entries(cols as Record<string, unknown[]>).map(([k, v]) => [k, idx.map((i) => v[i])])) as T
+  }
+  const out: Ctx = {
+    ...c,
+    accounts: c.accounts.filter((a) => ids.has(a.id)),
+    facts: keep(c.facts, c.facts.account),
+    balances: keep(c.balances, c.balances.account),
+    holdings: c.holdings.filter((h) => ids.has(h.accountId)),
+    debtTerms: c.debtTerms.filter((t) => ids.has(t.accountId)),
+    recurring: c.recurring.filter((r) => r.accountId !== null && ids.has(r.accountId)),
+    goals: c.goals.filter((g) => g.goal.allocations.some((a) => ids.has(a.accountId))),
+  }
+  m.set(key, out)
+  return out
+}
 export const source = (id: string) => SOURCES.find((s) => s.id === id) ?? SOURCES[0]
 // ponytail: no forecast source; the Cash Flow page charts and exports it. Add one if dashboards need it.
