@@ -51,6 +51,25 @@ describe('Simple Visual files', () => {
     ])
     expect(v.result.rows[0]).toEqual(['East', 'Yes', '2026-12-01T09:30:00Z', 125000.5, 310])
   })
+  it('reads what Simple Viz publishes (its writer makes this sample in its own tests)', () => {
+    const v = fromVisual(fixture('ok-viz-published.svisual'))
+    expect([v.type, v.title]).toEqual(['stacked', 'Revenue by month'])
+    expect(v.result.cols.map((c) => [c.label, c.type, c.kind, c.grain])).toEqual([
+      ['Month', 'date', 'dim', 'month'],
+      ['Region', 'text', 'dim', undefined],
+      ['Placed', 'text', 'dim', undefined],
+      ['Placed (local)', 'text', 'dim', undefined],
+      ['Open', 'text', 'dim', undefined],
+      ['Sum of Revenue', 'money', 'measure', undefined],
+      ['Share', 'percent', 'measure', undefined],
+      ['Orders', 'number', 'measure', undefined],
+    ])
+    expect(v.result.rows).toEqual([
+      ['2026-10-01', 'East', '2026-10-03T09:30:00.123456Z', '2026-10-03T09:30:00+05:00', 'Yes', 125050, 0.25, 12],
+      ['2026-11-01', 'West', '2026-11-04T17:05:09Z', '2026-11-04T17:05:09.5-03:30', 'No', 98000, 0.125, 7],
+      ['2026-11-01', null, null, null, null, null, null, 0],
+    ])
+  })
   it('gives repeated column names a number', () => {
     const r: Result = { ...spending, cols: spending.cols.map((c) => ({ ...c, label: c.kind === 'measure' ? 'Amount' : c.label })) }
     expect(toVisual({ type: 'table', title: '' }, r, '0.2.0').columns.map((c) => c.name)).toEqual(['Month', 'Category', 'Amount', 'Amount (2)'])
