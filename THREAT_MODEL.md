@@ -11,6 +11,7 @@ are in [SECURITY.md](SECURITY.md). This is a working document, not an audit.
    keychain entries).
 4. The integrity of the app itself and of its updates.
 5. The user's Plaid Trial allowance (10 lifetime connections).
+6. The user's Finnhub key (live stock prices), if they add one.
 
 ## Trust boundaries
 
@@ -21,9 +22,11 @@ are in [SECURITY.md](SECURITY.md). This is a working document, not an audit.
          Rust backend ──▶ encrypted database files, system keychain
             │
             ├──▶ Plaid API (HTTPS)            ◀── your Plaid account
+            ├──▶ Finnhub API (HTTPS, only with your key: ticker symbols)
             ├──▶ GitHub releases (HTTPS, minisign-signed updates)
             └──▶ your web browser (Plaid Hosted Link, help links)
  files you pick (imports, backups, receipts) ──▶ Rust backend
+ chart files you link (.svisual, shared with Simple Viz) ◀──▶ Rust backend
 ```
 
 The backend trusts nothing from the window beyond the arguments of allowed commands, and validates
@@ -40,15 +43,17 @@ those. Secrets never cross into the window.
 | T5 | Biometric unlock bypass | OS presence check before releasing the keychain copy; off by default; documented as weaker | Equal to keychain mode against anything that reads the keychain. Not tested on hardware. |
 | T6 | Leaking Plaid credentials | Kept in the encrypted database only; never sent to the window, logged, exported or put in config files; no shared or built-in keys; free-call check before saving | A compromised user account (T3). |
 | T7 | Phishing bank credentials | Bank sign-in happens only on Plaid's page in the system browser; the app opens only HTTPS `plaid.com` Link addresses | Users can still be phished outside the app. |
-| T8 | Malicious import files (CSV, Excel, OFX, JSON, receipts) | Size and row limits, strict parsers, no formula evaluation, receipts checked by content, parameterized SQL | Parser bugs (fuzzing not done). |
+| T8 | Malicious import files (CSV, Excel, OFX, JSON, receipts) | Size and row limits, strict parsers, no formula evaluation, receipts checked by content, parameterized SQL; the importers are fuzzed (cargo-fuzz, `crates/core/fuzz`) | Parser bugs that 10 minutes of fuzzing per release doesn't reach. |
 | T9 | Exported spreadsheets running formulas | Every text cell that starts with `= + - @` tab or CR is prefixed with `'` | Other programs that interpret CSV differently. |
-| T10 | Script injection in the window (merchant names, notes, imported text) | React escaping, a strict CSP with no remote content, no `dangerouslySetInnerHTML` of data, frozen prototype; even a script couldn't reach secrets, files or the network | Commands on the allow-list could still be called to read or change budget data. |
+| T10 | Script injection in the window (merchant names, notes, imported text, chart files from Simple Viz) | React escaping, a strict CSP with no remote content, no `dangerouslySetInnerHTML` of data, chart tooltips escaped, frozen prototype; even a script couldn't reach secrets or the network, or choose a file to read or write | Commands on the allow-list could still be called to read or change budget data, and to rewrite (with valid chart data) the chart files you chose to publish. |
 | T11 | A malicious or tampered update | minisign signature over the file and its version, key built in, no downgrades, user confirms, HTTPS; database copied before installing | The private release key and the GitHub account are single points of trust. |
 | T12 | Supply chain (dependencies, CI) | Lockfiles with `--locked`/`npm ci`, `cargo audit` and `npm audit` in CI, every GitHub Action pinned to a commit, no secrets on pull requests, SBOMs and provenance per release | Unknown-bad versions of dependencies. |
 | T13 | Unexpected Plaid charges or using up Trial slots | Billed-per-call endpoints blocked in code; confirmation before each new Production connection; a counter that never decreases, kept outside backups | The counter is local: the same keys used elsewhere aren't counted. |
 | T14 | Wrong numbers leading to bad decisions | Integer cents, transfer and card-payment matching, documented formulas ([docs/CALCULATIONS.md](docs/CALCULATIONS.md)), tests on each rule; projections labelled as estimates | Miscategorized transactions until reviewed. |
 | T15 | The app moving money or acting on accounts | Read-only Plaid products only; no payment, transfer or cancellation features exist | None known. |
 | T16 | A start-up race in the database library | Found during development: SQLCipher could open a connection before registering `sqlcipher_export`. Worked around with a one-time warm-up and `SQLITE_EXTRA_INIT_MUTEXED`, with a regression test | Reported upstream: [sqlcipher/sqlcipher#642](https://github.com/sqlcipher/sqlcipher/issues/642). |
+| T17 | Chart files shared with Simple Viz (`.svisual`): a hostile or corrupted file shown on a dashboard; a published file read by someone else | Files are picked in the system's dialogs and their paths kept in the encrypted database (never sent to the window, left out of backups). Reading: 5 MB at most, a strict format with limits on columns, rows and text, fuzzed; text is shown as text. Writing: only to the file picked for that tile, checked against the format, whole (temporary file, then rename), 0600, never following a link planted at the temporary name. A warning before publishing says the file isn't encrypted | A published file holds that tile's numbers in plain text, readable by anyone who can read its folder. Whoever can change a linked file decides what its tile shows (numbers and labels, never code). |
+| T18 | The stock-price service learning what you own | Off until you add your own Finnhub key. Only ticker symbols are sent (checked against a strict pattern, stocks and funds only, at most 50), never amounts, accounts or names; HTTPS only, no redirects, replies capped at 16 KB. The key is kept with the other secrets, never sent to the window, left out of backups unless you opt in | Finnhub sees your IP address and the tickers you hold. Prices are for information: the brokerage's own figures are never replaced. |
 
 ## Out of scope
 

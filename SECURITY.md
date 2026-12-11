@@ -20,7 +20,9 @@ Folders are per user: `~/.config/simple-budget` and `~/.local/share/simple-budge
 | Data | Where | Protection |
 |---|---|---|
 | Transactions, accounts, budgets, rules, notes, receipts, dashboards | `<data>/<profile>/budget.db` | SQLCipher 4.21 (AES-256, per-page HMAC) with a random 256-bit key. Receipts are stored inside it, never as loose files. |
-| Plaid client secret and bank access tokens | `secret` table inside `budget.db` | Encrypted with the rest; never sent to the app window, never exported, left out of backups unless you opt in. |
+| Plaid client secret and bank access tokens, your Finnhub key | `secret` table inside `budget.db` | Encrypted with the rest; never sent to the app window, never exported, left out of backups unless you opt in. |
+| Where linked and published chart files are (Simple Viz) | `setting` table inside `budget.db` (`visual.in.*`, `visual.out.*`) | Encrypted with the rest; never sent to the app window, left out of backups (a restore keeps this computer's links). |
+| Charts you publish for Simple Viz | Where you choose (`.svisual`) | **Not encrypted**: the tile's numbers and labels in plain JSON, 0600 on Linux and macOS. |
 | The database key | System keychain, or `keys.json` sealed by your app password | See [Credential storage](#credential-storage). |
 | Automatic copies before a schema migration or an update | `<data>/<profile>/backups/` | Encrypted with the same key as the database. |
 | Your backups | Where you choose (`.sbbackup`) | SQLCipher with the backup password (PBKDF2-HMAC-SHA512), at least 8 characters. |
@@ -84,7 +86,21 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
   commands on a fixed allow-list (`src-tauri/build.rs`); it has no permission to open URLs, run
   programs, read files or install updates itself.
 * **Files** are read and written only at paths you pick in the system's file dialog. Imports have size
-  and row limits, and spreadsheet cells are never evaluated as formulas.
+  and row limits, and spreadsheet cells are never evaluated as formulas. Automatic backups go only to
+  the folder picked in the folder dialog. Files are written whole (a new temporary file, then a
+  rename) and a link planted at the temporary name is refused.
+* **Chart files shared with Simple Viz** ([docs/SIMPLE_VISUAL_FORMAT.md](docs/SIMPLE_VISUAL_FORMAT.md))
+  are read only from files you linked and written only to the file you picked for that tile; the
+  window names a link, never a path. Both directions check the file against the format (5 MB, 50
+  columns, 10,000 rows, 1,000-character text, finite numbers, no unknown chart types drawn as code).
+* **Fuzzing.** The importers (CSV, OFX/QFX, JSON, XLSX, with the date and amount readers) and the
+  chart-file reader have cargo-fuzz targets in `crates/core/fuzz`. For 0.2.0 each ran 10 minutes:
+  593,533 importer inputs and 13.6 million chart-file inputs, with no crash or hang after fixing the one
+  bug found (a long number read back one bit off).
+* **Live stock prices** come from Finnhub only if you add your own key. The backend reads the tickers
+  from your holdings (the window can't choose what's sent), sends only symbols that match a strict
+  pattern, over HTTPS to one fixed host, with no redirects, a 10-second timeout and a 16 KB reply
+  limit.
 * **Exports** prefix text that starts with `=`, `+`, `-`, `@`, tab or carriage return with `'`, so
   spreadsheets don't run it as a formula. They never include keys, secrets or tokens.
 * **SQL** is parameterized; the few dynamic parts come from fixed lists in the code.

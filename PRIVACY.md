@@ -9,6 +9,7 @@ Your financial data stays in an encrypted database on your computer ([SECURITY.m
 |---|---|---|
 | **Plaid** (`sandbox.plaid.com` or `production.plaid.com`) | Only after you enter Plaid keys: when you check the keys, search for a bank, connect, sync (on unlock and then on the interval you choose, 6 hours by default), reconnect or remove a bank | Your Plaid client ID and secret, the access token of the bank being synced, your bank search text, and the cursor of the last sync. Plaid sends back your accounts, balances and transactions (and loans or investments if you turned those on for a bank). |
 | **Plaid Hosted Link**, in your web browser | When you connect or reconnect a bank | Between your browser, Plaid and your bank. Simple Budget only opens the page and asks Plaid afterwards whether the connection finished. |
+| **Finnhub** (`finnhub.io`), for live stock prices | Only after you add your own Finnhub key (Settings → Connections): when you save it (one test quote), then while the Investments page is open, about once a minute or two when the market is open | Your Finnhub key and the ticker symbols of the stocks and funds you hold (at most 50). Never amounts, account names or anything else. Remove the key to stop. |
 | **GitHub** (`github.com`) | Release builds only: once a day by default, or when you press *Check now*. Turn it off in Settings → Updates (*Never*). | A request for the newest version's description file. Like any web request it reveals your IP address and an app user agent. No financial data, no identifiers. Installing an update downloads it from GitHub too. |
 | **Links you click** (help pages, the Plaid dashboard, the releases page) | When you click them | Opened in your web browser, like any link. |
 
@@ -29,6 +30,9 @@ Data already downloaded stays in your database until you delete it or the profil
 ## Your control
 
 * **Export** any list or report to CSV, Excel, JSON, PNG or PDF, or make a full encrypted backup.
+* **Publish** a dashboard tile for Simple Viz, and Simple Budget keeps its numbers in a `.svisual`
+  file where you choose. That file isn't encrypted; Stop publishing to stop updating it, and delete
+  it like any file.
 * **Delete** a transaction, an account, a bank connection, or a whole profile (Settings → Profiles),
   which removes its database, its backups folder and its keychain entries. Backups you saved
   elsewhere and exported files are yours to delete.
