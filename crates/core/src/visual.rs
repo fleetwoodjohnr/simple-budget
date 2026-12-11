@@ -261,6 +261,14 @@ mod tests {
     }
 
     #[test]
+    fn long_numbers_survive_a_rewrite() {
+        // Found by fuzzing: without serde_json's float_roundtrip, a 70-digit number read back one bit off.
+        let f = br#"{"format":"simple-visual","version":1,"title":"","chart":"bar","columns":[{"name":"n","role":"measure","type":"number"}],"rows":[[-28800000000000000000000000000000000000000000000000005124095576030430810.0]]}"#;
+        let v = parse(f).unwrap();
+        assert_eq!(parse(&serde_json::to_vec(&v).unwrap()).unwrap(), v);
+    }
+
+    #[test]
     fn newer_versions_say_so() {
         let e = parse(br#"{"format":"simple-visual","version":2,"title":"","chart":"bar","columns":[],"rows":[]}"#).unwrap_err();
         assert!(e.to_string().contains("newer version"), "{e}");

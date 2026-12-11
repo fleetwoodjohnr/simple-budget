@@ -12,7 +12,7 @@ rust-version = "1.90"
 simple-budget-core = { path = "crates/core" }
 simple-budget-presence = { path = "crates/presence" }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 thiserror = "2"
 tracing = "0.1"
 secrecy = "0.10"
