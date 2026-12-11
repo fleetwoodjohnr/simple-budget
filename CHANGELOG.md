@@ -2,10 +2,30 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.2.0 (2026-12-11)
 
+* **Charts shared with Simple Viz, both ways.** Edit a dashboard and choose **From Simple Viz** to show
+  a chart Simple Viz published; the tile follows the file as Simple Viz rewrites it. Publish any tile
+  for Simple Viz from its menu, and Simple Budget keeps the file up to date as your data changes.
+  Charts go through `.svisual` files ([docs/SIMPLE_VISUAL_FORMAT.md](docs/SIMPLE_VISUAL_FORMAT.md));
+  a published file isn't encrypted. Needs Simple Viz 0.3.0.
+* **Pending transactions** are easy to see: a **Pending** filter and label on Transactions, each
+  account's pending total and available balance on Accounts, and a Status column in the Overview's
+  Recent transactions (for an Overview you already have: **Reset to the standard layout**).
+* **Refresh updates every account's balance.** Plaid's sync reports only accounts with new
+  transactions, so investment accounts, trusts and quiet accounts kept their first balance. Every
+  sync now asks Plaid for all balances (a free call), and balances say when they were synced.
+* **Dashboard account filters apply to every tile**: net worth, cash, debt, bills, budgets, goals and
+  investments, not only charts of transactions.
+* **Live stock prices** on Investments with your own free Finnhub key (Settings → Connections): a
+  ticker strip, live price and value beside the brokerage's figures, and the value at live prices.
+  Off until you add a key; only ticker symbols are sent.
 * After an export or a receipt is saved, its message offers **Save to Simple Vault**: Simple Vault
   adds the saved file to a vault (unlocking it first if it is locked). The saved file stays where it is.
+* Security: automatic backups go only to a folder picked in the folder dialog (the window could name
+  another); private file writes refuse a link planted at their temporary name; the importers and the
+  chart-file reader are fuzzed. [THREAT_MODEL.md](THREAT_MODEL.md) adds shared chart files (T17) and
+  the stock-price service (T18).
 
 ## 0.1.1 (2026-12-10)
 

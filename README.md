@@ -22,9 +22,12 @@ Plaid keys (the free Trial or Sandbox plan), so there's no subscription and no S
 * **Dashboards and reports.** An Overview dashboard with a global date range and comparisons, a chart
   builder (19 chart types, calculated fields, filters, comparison periods), 9 templates, and export
   to PNG, PDF, CSV, Excel and JSON.
+* **Simple Viz, both ways.** Show a chart from Simple Viz on a dashboard, or publish a tile for
+  Simple Viz; both follow the other app's changes ([docs/SIMPLE_VISUAL_FORMAT.md](docs/SIMPLE_VISUAL_FORMAT.md)).
 * **Planning.** Recurring bills and subscriptions (with price changes), a cash-flow forecast with
   what-if scenarios and shortfall warnings, savings goals, a debt payoff planner (snowball,
-  avalanche, custom), net worth and investments. Forecasts are labelled as projections.
+  avalanche, custom), net worth and investments, with live stock prices if you add your own free
+  Finnhub key. Forecasts are labelled as projections.
 * **Protection.** SQLCipher encryption, the key held by your system keychain or by an app password,
   a recovery code, optional PIN and Touch ID / Windows Hello, auto-lock, and encrypted backups.
   Details and limits: [SECURITY.md](SECURITY.md).
@@ -85,7 +88,7 @@ current desktop distributions.
 
 ## Status
 
-Version 0.1.1. What has and hasn't been checked:
+Version 0.2.0. What has and hasn't been checked:
 
 * **Checked on Linux (Fedora, x86_64):** unit and integration tests (Rust and TypeScript), an
   end-to-end test that drives the real app through every page, the update rehearsal (a signed update
@@ -97,6 +100,7 @@ Version 0.1.1. What has and hasn't been checked:
 * **Not yet checked:**
   * a live Plaid connection: no Sandbox keys were available during development, so Hosted Link,
     OAuth banks, sync and reconnect have only been tested against recorded fixtures;
+  * live Finnhub prices (tested against recorded replies);
   * Plaid Production on the Trial plan, and specific banks;
   * Touch ID and Windows Hello on real hardware (built and type-checked only);
   * installing and running the Windows, macOS, ARM and Flatpak builds on real machines (they're built
