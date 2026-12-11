@@ -218,11 +218,11 @@ pub async fn export_transactions(
 
 /// Debug builds only: the e2e test can't click through native file dialogs.
 #[cfg(debug_assertions)]
-fn e2e_dir() -> Option<std::path::PathBuf> {
+pub(super) fn e2e_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("SIMPLE_BUDGET_E2E_SAVE").map(std::path::PathBuf::from)
 }
 #[cfg(not(debug_assertions))]
-fn e2e_dir() -> Option<std::path::PathBuf> {
+pub(super) fn e2e_dir() -> Option<std::path::PathBuf> {
     None
 }
 

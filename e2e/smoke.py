@@ -2,7 +2,7 @@
 import sys, time
 from wd import Session, ENTER, ESCAPE
 
-import os
+import json, os
 app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
 s = Session(app, shots)
 PW = "correct horse battery"
@@ -148,6 +148,26 @@ try:
     s.wait("//*[contains(.,'Data exported')]")
     assert os.path.exists(os.path.join(saved, "Spending mix.xlsx"))
     no_error_toast("dashboard-export")
+
+    # Simple Viz, both ways: publish a tile to a .svisual file, and show a file Simple Viz published.
+    s.js("document.querySelector(\"section[aria-label='Spending mix'] button[aria-label^='Export data']\").focus()")
+    s.keys(ENTER)
+    s.wait("//*[@role='menuitem' and .='Publish for Simple Viz…']")
+    s.keys("\ue015", "\ue015", "\ue015", ENTER)  # down past CSV, Excel, JSON
+    s.click("//button[.='Choose where to save…']")
+    s.wait("//*[contains(.,'Published to Spending mix.svisual')]")
+    with open(os.path.join(saved, "Spending mix.svisual"), encoding="utf-8") as f:
+        v = json.load(f)
+    assert v["format"] == "simple-visual" and v["title"] == "Spending mix" and v["chart"] == "donut", v
+    assert v["columns"][-1]["format"] == "currency" and v["rows"], v
+    if os.name == "posix":
+        assert os.stat(os.path.join(saved, "Spending mix.svisual")).st_mode & 0o777 == 0o600
+    s.click("//button[contains(.,'Edit')]")
+    s.click("//button[contains(.,'From Simple Viz')]")
+    s.click("//button[contains(.,'Done')]")
+    s.wait("//section[@aria-label='Revenue by month']//canvas")
+    s.wait("//section[@aria-label='Revenue by month']//span[starts-with(.,'From Simple Viz')]")
+    no_error_toast("simple-viz")
 
     # Reports: a report with full-length tables as PDF, and every transaction as CSV.
     s.click("//nav//button[contains(.,'Reports')]")

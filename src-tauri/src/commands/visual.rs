@@ -46,7 +46,13 @@ pub async fn visual_add(app: tauri::AppHandle, state: State<'_, AppState>, id: O
     if let Some(id) = &id {
         visual::check_key(id)?;
     }
-    let Some(path) = app.dialog().file().add_filter("Simple Visual", &[visual::EXT]).blocking_pick_file().and_then(|f| f.into_path().ok())
+    // Debug builds only: the e2e test can't click through native file dialogs.
+    #[cfg(debug_assertions)]
+    let picked = std::env::var_os("SIMPLE_BUDGET_E2E_VISUAL").map(PathBuf::from);
+    #[cfg(not(debug_assertions))]
+    let picked = None;
+    let Some(path) = picked
+        .or_else(|| app.dialog().file().add_filter("Simple Visual", &[visual::EXT]).blocking_pick_file().and_then(|f| f.into_path().ok()))
     else {
         return Ok(None);
     };
@@ -71,14 +77,14 @@ pub async fn visual_publish(app: tauri::AppHandle, state: State<'_, AppState>, k
     visual::check_key(&key)?;
     let name: String = name.chars().map(|c| if c.is_alphanumeric() || " -_()".contains(c) { c } else { '-' }).take(100).collect();
     let name = format!("{}.{}", if name.trim().is_empty() { "Chart" } else { name.trim() }, visual::EXT);
-    let Some(mut path) = app
-        .dialog()
-        .file()
-        .set_file_name(&name)
-        .add_filter("Simple Visual", &[visual::EXT])
-        .blocking_save_file()
-        .and_then(|f| f.into_path().ok())
-    else {
+    let Some(mut path) = super::data::e2e_dir().map(|d| d.join(&name)).or_else(|| {
+        app.dialog()
+            .file()
+            .set_file_name(&name)
+            .add_filter("Simple Visual", &[visual::EXT])
+            .blocking_save_file()
+            .and_then(|f| f.into_path().ok())
+    }) else {
         return Ok(None);
     };
     // The dialog confirmed overwriting only the name it was given.
