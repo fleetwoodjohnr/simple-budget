@@ -7,6 +7,7 @@ import { AlertCircle, ArrowRight, Check, FileUp, LayoutDashboard, MoreHorizontal
 import { ChartBuilder } from '../app/builder'
 import { type ChartData, runChart, useChartData } from '../app/chart'
 import { DashGrid, below, settle } from '../app/dashgrid'
+import { publishAll, publishSoon } from '../app/publish'
 import { go, reload as reloadData, toast, useApp } from '../app/store'
 import { check } from '../lib/calc'
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, type Tile, TEMPLATES, newChart, newTileId, parseDashboard, reid } from '../lib/dashboard'
@@ -112,12 +113,41 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
   const [chart, setChart] = useState<{ tile?: Tile; spec: ChartSpec } | null>(null)
   const [note, setNote] = useState<{ tile?: Tile; text: string } | null>(null)
   const [dialog, setDialog] = useState<'rename' | 'filters' | 'template' | 'delete' | null>(null)
+  const [publishing, setPublishing] = useState<Tile | null>(null)
+  const [published, setPublished] = useState<Set<string>>(new Set())
+  const outputs = () => api.visualOutputs().then((o) => setPublished(new Set(o.filter((x) => x.key.startsWith(`${doc.id}/`)).map((x) => x.key.slice(doc.id.length + 1)))), () => {})
+  useEffect(() => void outputs(), [doc.id])
   const [busy, setBusy] = useState(false)
   const grid = useRef<HTMLDivElement>(null)
 
   const save = (next: Dashboard, name = doc.name) => {
     setD(next)
-    api.saveDoc<unknown>({ id: doc.id, kind: 'dashboard', name, body: next }).then(onChange, (e) => toast(errorMessage(e), 'error'))
+    api.saveDoc<unknown>({ id: doc.id, kind: 'dashboard', name, body: next }).then((x) => (onChange(x), publishSoon()), (e) => toast(errorMessage(e), 'error'))
+  }
+  const addVisual = async () => {
+    try {
+      const l = await api.visualAdd()
+      if (l) addTile({ w: 6, h: 5, visual: { id: l.id, title: l.visual.title } })
+    } catch (e) {
+      toast(errorMessage(e), 'error')
+    }
+  }
+  const togglePublish = async (t: Tile) => {
+    if (!published.has(t.id)) return setPublishing(t)
+    await api.visualUnpublish(`${doc.id}/${t.id}`).then(() => toast('No longer published. The file stays where it is.'), (e) => toast(errorMessage(e), 'error'))
+    void outputs()
+  }
+  const publish = async (t: Tile) => {
+    setPublishing(null)
+    try {
+      const file = await api.visualPublish(`${doc.id}/${t.id}`, t.chart?.title || doc.name)
+      if (!file) return
+      await publishAll()
+      void outputs()
+      toast(`Published to ${file}. In Simple Viz, choose Add from Simple Budget and pick this file.`, 'success')
+    } catch (e) {
+      toast(errorMessage(e), 'error')
+    }
   }
   const addTile = (t: Omit<Tile, 'id' | 'x' | 'y'>) => save({ ...d, tiles: settle([...d.tiles, { ...t, id: newTileId(), x: 0, y: below(d.tiles) }]) })
 
@@ -153,6 +183,9 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       </Btn>
       <Btn onClick={() => setNote({ text: '' })}>
         <StickyNote className="size-4" /> Note
+      </Btn>
+      <Btn onClick={() => void addVisual()} title="Show a chart Simple Viz published (.svisual file)">
+        <FileUp className="size-4" /> From Simple Viz
       </Btn>
       <Btn variant="primary" onClick={() => setEdit(false)}>
         <Check className="size-4" /> Done
@@ -215,8 +248,30 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
         </Empty>
       ) : (
         <div ref={grid}>
-          <DashGrid d={d} data={data} edit={edit} onChange={save} onEdit={(t) => (t.chart ? setChart({ tile: t, spec: t.chart }) : setNote({ tile: t, text: t.text ?? '' }))} onExport={exportData} />
+          <DashGrid d={d} data={data} edit={edit} onChange={save} onEdit={(t) => (t.chart ? setChart({ tile: t, spec: t.chart }) : setNote({ tile: t, text: t.text ?? '' }))} onExport={exportData} publish={{ on: published, toggle: (t) => void togglePublish(t) }} />
         </div>
+      )}
+      {publishing && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setPublishing(null)}
+          title="Publish this chart for Simple Viz?"
+          width={480}
+          footer={
+            <>
+              <Btn onClick={() => setPublishing(null)}>Cancel</Btn>
+              <Btn variant="primary" onClick={() => void publish(publishing)}>
+                Choose where to save…
+              </Btn>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-2 text-[13px] leading-relaxed text-text-2">
+            <p>Simple Budget writes the numbers this chart shows to a file you choose, and writes it again whenever your data changes, so Simple Viz can show the chart and keep it up to date.</p>
+            <p className="font-medium text-text">The file isn’t encrypted. Anyone who can open it can read these numbers, so keep it out of shared or synced folders you don’t trust.</p>
+            <p>To stop, choose Stop publishing in this chart’s menu. The file stays where it is until you delete it.</p>
+          </div>
+        </Modal>
       )}
       {chart && data && (
         <ChartBuilder

@@ -490,3 +490,9 @@ export interface Quotes {
   skipped: number
   fetchedAt: string
 }
+
+export interface LinkedVisual {
+  id: string
+  fileName: string
+  visual: import('./visual').Visual
+}

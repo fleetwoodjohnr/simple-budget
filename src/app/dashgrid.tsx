@@ -5,8 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Copy, Download, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { COLS, type Dashboard, type Tile, newTileId } from '../lib/dashboard'
-import { IconBtn, Menu, MenuContent, MenuItem, MenuTrigger, cx } from '../ui'
-import { type ChartData, ChartView } from './chart'
+import { IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, cx } from '../ui'
+import { type ChartData, ChartView, VisualView } from './chart'
 
 export const ROW = 64
 const GAP = 12
@@ -36,7 +36,16 @@ export function settle(tiles: Tile[], moved?: string): Tile[] {
 /** A place for a new tile: below everything else. */
 export const below = (tiles: Tile[]) => tiles.reduce((m, t) => Math.max(m, t.y + t.h), 0)
 
-export function DashGrid({ d, data, edit, onChange, onEdit, onExport }: { d: Dashboard; data: ChartData; edit: boolean; onChange: (d: Dashboard) => void; onEdit: (t: Tile) => void; onExport?: (t: Tile, format: 'csv' | 'xlsx' | 'json') => void }) {
+export function DashGrid({ d, data, edit, onChange, onEdit, onExport, publish }: {
+  d: Dashboard
+  data: ChartData
+  edit: boolean
+  onChange: (d: Dashboard) => void
+  onEdit: (t: Tile) => void
+  onExport?: (t: Tile, format: 'csv' | 'xlsx' | 'json') => void
+  /** Charts published for Simple Viz (tile ids), and starting or stopping it. */
+  publish?: { on: Set<string>; toggle: (t: Tile) => void }
+}) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [drag, setDrag] = useState<{ id: string; mode: 'move' | 'size'; x0: number; y0: number; t: Tile; now: Tile } | null>(null)
@@ -91,7 +100,7 @@ export function DashGrid({ d, data, edit, onChange, onEdit, onExport }: { d: Das
               key={t.id}
               tabIndex={edit ? 0 : undefined}
               onKeyDown={(e) => key(t0, e)}
-              aria-label={t.chart?.title || (t.text ? 'Note' : 'Chart')}
+              aria-label={t.chart?.title || t.visual?.title || (t.text ? 'Note' : 'Chart')}
               className={cx('group absolute flex flex-col rounded-xl border bg-panel p-3', edit ? 'border-dashed border-border-strong focus:outline-2 focus:outline-accent' : 'border-border', drag?.id === t.id && 'z-10 shadow-lg')}
               style={{ left: t.x * (colW + GAP), top: t.y * (ROW + GAP), width: t.w * colW + (t.w - 1) * GAP, height: t.h * ROW + (t.h - 1) * GAP, transition: drag?.id === t.id ? 'none' : 'left 120ms, top 120ms' }}
             >
@@ -107,11 +116,13 @@ export function DashGrid({ d, data, edit, onChange, onEdit, onExport }: { d: Das
                     }}
                   >
                     <GripVertical className="size-3.5 shrink-0" />
-                    <span className="truncate">{t.chart?.title || (t.text !== undefined ? 'Note' : '')}</span>
+                    <span className="truncate">{t.chart?.title || t.visual?.title || (t.text !== undefined ? 'Note' : '')}</span>
                   </button>
-                  <IconBtn label="Edit" size="sm" onClick={() => onEdit(t0)}>
-                    <Pencil className="size-3.5" />
-                  </IconBtn>
+                  {!t.visual && (
+                    <IconBtn label="Edit" size="sm" onClick={() => onEdit(t0)}>
+                      <Pencil className="size-3.5" />
+                    </IconBtn>
+                  )}
                   <IconBtn label="Duplicate" size="sm" onClick={() => onChange({ ...d, tiles: settle([...d.tiles, { ...t0, id: newTileId(), y: t0.y + t0.h }]) })}>
                     <Copy className="size-3.5" />
                   </IconBtn>
@@ -132,12 +143,24 @@ export function DashGrid({ d, data, edit, onChange, onEdit, onExport }: { d: Das
                       <MenuItem onSelect={() => onExport(t0, 'csv')}>Data as CSV</MenuItem>
                       <MenuItem onSelect={() => onExport(t0, 'xlsx')}>Data as Excel</MenuItem>
                       <MenuItem onSelect={() => onExport(t0, 'json')}>Data as JSON</MenuItem>
+                      {publish && (
+                        <>
+                          <MenuSep />
+                          <MenuItem onSelect={() => publish.toggle(t0)}>{publish.on.has(t0.id) ? 'Stop publishing for Simple Viz' : 'Publish for Simple Viz…'}</MenuItem>
+                        </>
+                      )}
                     </MenuContent>
                   </Menu>
                 </div>
               )}
               <div className="min-h-0 flex-1">
-                {t.chart ? <ChartView spec={t.chart} data={data} dash={d} title={!edit} /> : <p className="h-full overflow-auto whitespace-pre-wrap text-[13px] leading-relaxed text-text-2">{t.text}</p>}
+                {t.chart ? (
+                  <ChartView spec={t.chart} data={data} dash={d} title={!edit} />
+                ) : t.visual ? (
+                  <VisualView id={t.visual.id} title={!edit} version={data.version} />
+                ) : (
+                  <p className="h-full overflow-auto whitespace-pre-wrap text-[13px] leading-relaxed text-text-2">{t.text}</p>
+                )}
               </div>
               {edit && (
                 <div

@@ -31,11 +31,14 @@ describe('dashboards', () => {
         { id: 'c', x: 0, y: 0, w: 6, h: 4, chart: { type: 'evil', query: {} } },
         { id: 'a', x: 0, y: 9, w: 2, h: 2, text: 'duplicate id' },
         { id: 'd', x: 0, y: 0, w: 2, h: 2, html: '<script>' },
+        { id: 'e', x: 0, y: 12, w: 6, h: 4, visual: { id: 'v1', title: 'From Viz', path: '/etc/passwd' } },
+        { id: 'f', x: 0, y: 16, w: 6, h: 4, visual: { title: 'no id' } },
       ],
       range: { preset: 'nope' },
       extra: 1,
     })!
-    expect(d.tiles.map((t) => t.id)).toEqual(['a', 'b'])
+    expect(d.tiles.map((t) => t.id)).toEqual(['a', 'b', 'e'])
+    expect(d.tiles[2].visual).toEqual({ id: 'v1', title: 'From Viz' }) // a path in the file is never kept
     expect(d.tiles[0].chart!.options).toEqual({ labels: true })
     expect(d.tiles[1].x).toBe(6) // pulled back inside the grid
     expect(d.range).toBeNull()

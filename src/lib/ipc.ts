@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import type * as T from './types'
+import type { Visual } from './visual'
 
 export function isCmdError(e: unknown): e is T.CmdError {
   return typeof e === 'object' && e !== null && 'code' in e && 'message' in e
@@ -133,6 +134,16 @@ export const api = {
   quotesSaveKey: (key: string) => call<void>('quotes_save_key', { key }),
   quotesForgetKey: () => call<void>('quotes_forget_key'),
   getQuotes: () => call<T.Quotes | null>('get_quotes'),
+
+  // Charts shared with Simple Viz (.svisual files). Paths stay in the backend; links go by id or key.
+  /** Picks a file to show: a new link, or a new file for link `id`. */
+  visualAdd: (id: string | null = null) => call<T.LinkedVisual | null>('visual_add', { id }),
+  visualRead: (id: string) => call<T.LinkedVisual>('visual_read', { id }),
+  /** Asks where to publish chart `key` (dashboard/tile); returns the file's name, or null if cancelled. */
+  visualPublish: (key: string, name: string) => call<string | null>('visual_publish', { key, name }),
+  visualWrite: (key: string, visual: Visual) => call<void>('visual_write', { key, visual }),
+  visualUnpublish: (key: string) => call<void>('visual_unpublish', { key }),
+  visualOutputs: () => call<{ key: string; fileName: string }[]>('visual_outputs'),
   importOpen: () => call<T.ImportFile | null>('import_open'),
   importPreview: (mapping: T.ImportMapping | null, targets: T.ImportTarget[]) => call<T.ImportPreview>('import_preview', { mapping, targets }),
   importCommit: (mapping: T.ImportMapping | null, targets: T.ImportTarget[], includeLikely: boolean) =>

@@ -22,6 +22,8 @@ export interface Tile {
   chart?: ChartSpec
   /** A note: plain text, shown as text (never HTML). */
   text?: string
+  /** A chart from a Simple Visual file (Simple Viz): its link id; the backend keeps the path. */
+  visual?: { id: string; title: string }
 }
 export interface Dashboard {
   tiles: Tile[]
@@ -121,9 +123,11 @@ export function parseDashboard(v: unknown): Dashboard | null {
     if (!id || ids.has(id) || w === undefined || h === undefined || x === undefined || y === undefined) continue
     const chart = t.chart === undefined ? undefined : parseChart(t.chart)
     const text = t.text === undefined ? undefined : str(t.text, 5000)
-    if (!chart && text === undefined) continue
+    const vid = isObj(t.visual) ? str(t.visual.id, 64) : undefined
+    const visual = vid ? { id: vid, title: (isObj(t.visual) && str(t.visual.title, 200)) || '' } : undefined
+    if (!chart && text === undefined && !visual) continue
     ids.add(id)
-    tiles.push({ id, x: Math.min(x, COLS - w), y, w, h, ...(chart ? { chart } : { text }) })
+    tiles.push({ id, x: Math.min(x, COLS - w), y, w, h, ...(chart ? { chart } : visual ? { visual } : { text }) })
   }
   const strs = (a: unknown) => (Array.isArray(a) ? a.filter((s): s is string => typeof s === 'string' && s.length <= 200).slice(0, 200) : [])
   return { tiles, range: parseRange(v.range), compare: oneOf(v.compare, COMPARES.map((c) => c.id)) ?? null, accounts: strs(v.accounts), categories: strs(v.categories) }

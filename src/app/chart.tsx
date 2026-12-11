@@ -1,21 +1,22 @@
 // Draws a chart spec: runs its query against the open profile's data and renders it with ECharts, or
 // as a KPI, progress bars, a table or a pivot table.
 
-import { Component, type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart, GaugeChart, HeatmapChart, LineChart, PieChart, SankeyChart, ScatterChart, TreemapChart } from 'echarts/charts'
 import { AriaComponent, CalendarComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, VisualMapComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { api } from '../lib/ipc'
+import { api, errorMessage, isCmdError } from '../lib/ipc'
 import * as B from '../lib/budget'
 import { parseGoal } from '../lib/goals'
-import { type Option, type Theme, fmt, option, theme, typeInfo } from '../lib/charts'
+import { type ChartOptions, type ChartType, type Option, type Theme, fmt, option, theme, typeInfo } from '../lib/charts'
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, withDashboard } from '../lib/dashboard'
 import { today as todayFn } from '../lib/finance'
 import { type CalcDef, type Result, run } from '../lib/query'
 import { type Ctx, scopeToAccounts } from '../lib/sources'
+import { fromVisual } from '../lib/visual'
 import { cx } from '../ui'
-import { useApp } from './store'
+import { type Data as AppData, useApp } from './store'
 
 echarts.use([BarChart, LineChart, PieChart, ScatterChart, TreemapChart, HeatmapChart, SankeyChart, GaugeChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent, VisualMapComponent, CalendarComponent, AriaComponent, CanvasRenderer])
 
@@ -25,43 +26,52 @@ export interface ChartData {
   version: number
 }
 
-/** Everything charts read: the store's data plus budgets and calculated fields (stored as documents). */
+type Docs = { budgets: Ctx['budgets']; goals: Ctx['goals']; calcs: CalcDef[] }
+
+/** Budgets, goals and calculated fields: what charts read besides the store's data (stored as documents). */
+async function loadDocs(): Promise<Docs> {
+  const [budgets, calcs, goals] = await Promise.all([api.getDocs<unknown>('budget'), api.getDocs<unknown>('calc_field'), api.getDocs<unknown>('goal')])
+  return {
+    budgets: budgets.flatMap((d) => {
+      const b = B.parseBudget(d.body)
+      return b ? [{ name: d.name, b }] : []
+    }),
+    goals: goals.flatMap((d) => {
+      const goal = parseGoal(d.body)
+      return goal ? [{ id: d.id, name: d.name, goal }] : []
+    }),
+    calcs: calcs.flatMap((d) => {
+      const c = d.body as Partial<CalcDef>
+      return typeof c?.expr === 'string' && typeof c.source === 'string' && ['money', 'number', 'percent'].includes(c.format as string) ? [{ id: d.id, name: d.name, source: c.source, expr: c.expr, format: c.format! }] : []
+    }),
+  }
+}
+
+const chartData = (data: AppData, docs: Docs, version: number): ChartData => ({
+  ctx: { ...data, budgets: docs.budgets, goals: docs.goals, today: todayFn() },
+  calcs: [...BUILTIN_CALCS, ...docs.calcs],
+  version,
+})
+
+/** Chart data outside React (publishing charts to Simple Viz). */
+export const loadChartData = async (data: AppData) => chartData(data, await loadDocs().catch(() => ({ budgets: [], goals: [], calcs: [] })), data.version)
+
+/** Everything charts read: the store's data plus budgets and calculated fields. */
 export function useChartData(): ChartData | null {
   const data = useApp((s) => s.data)
-  const [docs, setDocs] = useState<{ budgets: Ctx['budgets']; goals: Ctx['goals']; calcs: CalcDef[]; version: number } | null>(null)
+  const [docs, setDocs] = useState<(Docs & { version: number }) | null>(null)
   const version = data?.version ?? 0
   useEffect(() => {
     if (!data) return
     let live = true
-    void Promise.all([api.getDocs<unknown>('budget'), api.getDocs<unknown>('calc_field'), api.getDocs<unknown>('goal')])
-      .then(([budgets, calcs, goals]) => {
-        if (!live) return
-        setDocs({
-          budgets: budgets.flatMap((d) => {
-            const b = B.parseBudget(d.body)
-            return b ? [{ name: d.name, b }] : []
-          }),
-          goals: goals.flatMap((d) => {
-            const goal = parseGoal(d.body)
-            return goal ? [{ id: d.id, name: d.name, goal }] : []
-          }),
-          calcs: calcs.flatMap((d) => {
-            const c = d.body as Partial<CalcDef>
-            return typeof c?.expr === 'string' && typeof c.source === 'string' && ['money', 'number', 'percent'].includes(c.format as string) ? [{ id: d.id, name: d.name, source: c.source, expr: c.expr, format: c.format! }] : []
-          }),
-          version,
-        })
-      })
+    void loadDocs()
+      .then((d) => live && setDocs({ ...d, version }))
       .catch(() => live && setDocs({ budgets: [], goals: [], calcs: [], version }))
     return () => {
       live = false
     }
   }, [version])
-  return useMemo(() => {
-    if (!data || !docs) return null
-    const ctx: Ctx = { ...data, budgets: docs.budgets, goals: docs.goals, today: todayFn() }
-    return { ctx, calcs: [...BUILTIN_CALCS, ...docs.calcs], version: docs.version * 1000 + version }
-  }, [docs, version])
+  return useMemo(() => (data && docs ? chartData(data, docs, docs.version * 1000 + version) : null), [docs, version])
 }
 
 export function EChart({ opt }: { opt: Option }) {
@@ -242,7 +252,6 @@ class Contain extends Component<{ children: ReactNode; reset: string }, { failed
 
 /** Runs and draws a chart. */
 export const ChartView = memo(function ChartView({ spec, data, dash, title = true }: { spec: ChartSpec; data: ChartData; dash?: Pick<Dashboard, 'range' | 'compare' | 'accounts' | 'categories'>; title?: boolean }) {
-  const dark = useApp((s) => s.dark)
   const query = dash ? withDashboard(spec.query, dash) : spec.query
   const qkey = JSON.stringify(query)
   // The scoped data is memoized per filter, so its identity says when to run again.
@@ -254,23 +263,34 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
       return { cols: [], rows: [], truncated: false, range: null, compareRange: null, errors: [(e as Error).message] } as Result
     }
   }, [qkey, ctx, data.calcs])
-  const info = typeInfo(spec.type)
+  return <ResultView type={spec.type} result={result} options={spec.options} title={title ? spec.title : undefined} reset={spec.type + qkey} />
+})
+
+/** Draws a finished result. */
+export function ResultView({ type, result, options, title, badge, reset }: { type: ChartType; result: Result; options: ChartOptions; title?: string; badge?: ReactNode; reset: string }) {
+  const dark = useApp((s) => s.dark)
+  const info = typeInfo(type)
   const t: Theme | null = useMemo(() => (info.render === 'echarts' ? theme() : null), [dark, info.render])
-  const opt = useMemo(() => (t ? option(spec.type, result, spec.options, t) : null), [result, t, spec.type, JSON.stringify(spec.options)])
+  const opt = useMemo(() => (t ? option(type, result, options, t) : null), [result, t, type, JSON.stringify(options)])
 
   const empty = !result.rows.length
   return (
     <div className="flex size-full min-h-0 flex-col">
-      {title && spec.title && <p className="mb-1 truncate text-[13px] font-semibold">{spec.title}</p>}
+      {(title || badge) && (
+        <div className="mb-1 flex min-w-0 items-baseline gap-2">
+          {title && <p className="truncate text-[13px] font-semibold">{title}</p>}
+          {badge}
+        </div>
+      )}
       {result.errors.length > 0 && <p className="mb-1 text-[11.5px] text-warn">{result.errors[0]}</p>}
       <div className="min-h-0 flex-1">
-        <Contain reset={spec.type + qkey}>
+        <Contain reset={reset}>
         {empty ? (
           <p className="flex h-full items-center justify-center text-[12.5px] text-text-3">Nothing for this period.</p>
         ) : info.render === 'kpi' ? (
           <Kpi r={result} />
         ) : info.render === 'progress' ? (
-          <Progress r={result} target={spec.options.target} />
+          <Progress r={result} target={options.target} />
         ) : info.render === 'table' ? (
           <Table r={result} />
         ) : info.render === 'pivot' ? (
@@ -282,7 +302,50 @@ export const ChartView = memo(function ChartView({ spec, data, dash, title = tru
       </div>
     </div>
   )
-})
+}
+
+/** A chart from a Simple Visual file. Read again when shown, when the window gets focus, every 15
+ *  seconds while visible, and when the data changes, so it follows the app that writes it. */
+export function VisualView({ id, title, version }: { id: string; title: boolean; version: number }) {
+  const [s, setS] = useState<{ v: ReturnType<typeof fromVisual>; file: string; from: string; at?: string } | { error: string; missing: boolean } | null>(null)
+  const load = useCallback(
+    () =>
+      api.visualRead(id).then(
+        (l) => setS({ v: fromVisual(l.visual), file: l.fileName, from: l.visual.source?.app || 'another app', at: l.visual.updatedAt }),
+        (e) => setS({ error: errorMessage(e), missing: isCmdError(e) && e.code === 'missing' }),
+      ),
+    [id],
+  )
+  useEffect(() => {
+    void load()
+    const tick = setInterval(() => !document.hidden && void load(), 15_000)
+    window.addEventListener('focus', load)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('focus', load)
+    }
+  }, [load, version])
+  if (!s) return null
+  if ('error' in s)
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center text-[12.5px] text-text-2">
+        <p>{s.error}</p>
+        {s.missing && (
+          <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => void api.visualAdd(id).then((l) => l && load(), (e) => setS({ error: errorMessage(e), missing: true }))}>
+            Relink…
+          </button>
+        )}
+      </div>
+    )
+  const when = s.at ? new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null
+  const badge = (
+    <span className="shrink-0 truncate text-[11px] text-text-3" title={`${s.file}, from ${s.from}`}>
+      From {s.from}
+      {when && ` · updated ${when}`}
+    </span>
+  )
+  return <ResultView type={s.v.type} result={s.v.result} options={{}} title={title ? s.v.title : undefined} badge={badge} reset={id + (s.at ?? '')} />
+}
 
 /** The data a chart on this dashboard sees: only the filtered accounts, when there's an account filter. */
 const scope = (data: ChartData, dash?: Pick<Dashboard, 'accounts'>) => (dash?.accounts.length ? scopeToAccounts(data.ctx, dash.accounts) : data.ctx)
