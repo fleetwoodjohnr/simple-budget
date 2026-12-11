@@ -53,6 +53,8 @@ pub struct AppState {
     pub session: Mutex<Option<Session>>,
     /// A backup file the user picked to restore; the path never goes to the window.
     pub pending_restore: Mutex<Option<std::path::PathBuf>>,
+    /// The folder last picked for automatic backups: the only new folder a schedule may name.
+    pub backup_folder: Mutex<Option<std::path::PathBuf>>,
     /// The file last saved (an export or a receipt), for "Save to Simple Vault"; never sent to the window.
     pub last_saved: Mutex<Option<std::path::PathBuf>>,
     /// Whether this build has the updater (a release build with a signing key).
@@ -81,6 +83,7 @@ impl AppState {
             config: Mutex::new(config),
             session: Mutex::new(None),
             pending_restore: Mutex::new(None),
+            backup_folder: Mutex::new(None),
             last_saved: Mutex::new(None),
             updater,
             update: Mutex::new(None),
@@ -105,6 +108,10 @@ impl AppState {
 
     pub fn pending_restore(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
         lock(&self.pending_restore)
+    }
+
+    pub fn backup_folder(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
+        lock(&self.backup_folder)
     }
 
     pub fn last_saved(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {

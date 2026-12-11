@@ -294,15 +294,32 @@ pub async fn backup_schedule(state: State<'_, AppState>) -> CmdResult<backup::Sc
 #[tauri::command]
 pub async fn set_backup_schedule(state: State<'_, AppState>, schedule: backup::Schedule, password: Option<String>) -> CmdResult<()> {
     let password = password.filter(|p| !p.is_empty()).map(secrecy::SecretString::from);
-    state.with(|s| Ok(backup::set_schedule(&s.conn, &schedule, password.as_ref())?))
+    let picked = state.backup_folder().clone();
+    state.with(|s| {
+        let stored = backup::schedule(&s.conn)?.dir;
+        if !folder_allowed(schedule.dir.as_deref(), stored.as_deref(), picked.as_deref()) {
+            return Err(CmdError::invalid("Choose the folder for automatic backups with Choose folder."));
+        }
+        Ok(backup::set_schedule(&s.conn, &schedule, password.as_ref())?)
+    })
+}
+
+/// A schedule's folder comes from the folder dialog (or is the one already saved), never from the window.
+fn folder_allowed(dir: Option<&str>, stored: Option<&str>, picked: Option<&std::path::Path>) -> bool {
+    dir.is_none_or(|d| stored == Some(d) || picked.is_some_and(|p| p == std::path::Path::new(d)))
 }
 
 #[tauri::command]
-pub async fn backup_pick_folder(app: tauri::AppHandle) -> CmdResult<Option<String>> {
-    if let Some(dir) = e2e_dir() {
-        return Ok(dir.to_str().map(String::from));
+pub async fn backup_pick_folder(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    let dir = match e2e_dir() {
+        Some(dir) => Some(dir),
+        None => app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()),
+    };
+    let name = dir.as_ref().and_then(|p| p.to_str().map(String::from));
+    if name.is_some() {
+        *state.backup_folder() = dir;
     }
-    Ok(app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()).and_then(|p| p.to_str().map(String::from)))
+    Ok(name)
 }
 
 /// Makes an automatic backup if one is due. Returns the file name when it made one.
@@ -312,4 +329,19 @@ pub async fn backup_run_due(state: State<'_, AppState>) -> CmdResult<Option<Stri
         let made = backup::run_due(&s.conn, s.profile, simple_budget_core::chrono::Utc::now())?;
         Ok(made.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::folder_allowed;
+    use std::path::Path;
+
+    #[test]
+    fn backup_folders_come_from_the_dialog() {
+        assert!(folder_allowed(None, None, None), "no folder (backups off)");
+        assert!(folder_allowed(Some("/kept"), Some("/kept"), None), "the folder already saved");
+        assert!(folder_allowed(Some("/picked"), Some("/kept"), Some(Path::new("/picked"))));
+        assert!(!folder_allowed(Some("/etc"), Some("/kept"), Some(Path::new("/picked"))), "named by the window");
+        assert!(!folder_allowed(Some("/etc"), None, None));
+    }
 }
