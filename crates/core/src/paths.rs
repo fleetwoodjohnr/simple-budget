@@ -73,17 +73,14 @@ pub fn private_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Creates (or truncates) a 0600 file.
-pub fn create_private(path: &Path) -> io::Result<File> {
+/// Creates a new 0600 file. Refuses anything already there, a symlink included (O_EXCL): in a folder
+/// someone else can write to, a link planted at a temporary file's name can't redirect the write.
+fn create_private(path: &Path) -> io::Result<File> {
     let mut opts = fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    let f = opts.open(path)?;
-    // `mode` only applies on creation; tighten a pre-existing file too.
-    #[cfg(unix)]
-    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    Ok(f)
+    opts.open(path)
 }
 
 /// Tightens an existing file (SQLite creates its own files) to 0600.
@@ -105,6 +102,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let name = path.file_name().ok_or_else(|| io::Error::other("path has no file name"))?;
     let tmp = dir.join(format!(".{}.tmp-{}-{}", name.to_string_lossy(), std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let result = (|| {
+        let _ = fs::remove_file(&tmp); // left by a crash under a reused process id
         let mut f = create_private(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
@@ -140,5 +138,16 @@ mod tests {
         write_private(&f, b"two").unwrap();
         assert_eq!(fs::read(&f).unwrap(), b"two");
         assert_eq!(mode(&f), 0o600);
+    }
+
+    #[test]
+    fn a_planted_link_is_not_followed() {
+        let root = tempfile::tempdir().unwrap();
+        let victim = root.path().join("victim");
+        fs::write(&victim, b"keep").unwrap();
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+        assert!(create_private(&link).is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"keep");
     }
 }
