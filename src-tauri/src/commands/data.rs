@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use simple_budget_core::edit::{self, AccountPatch, CategoryPatch, ManualTxn, NewAccount, RecurringEdit, RuleView, Scope, SplitLine};
 use simple_budget_core::views::{self, DebtTermsView, Doc, TxnQuery};
 use simple_budget_core::{backup, categorize, db, export, recurring, transfers};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use super::{CmdError, CmdResult};
@@ -128,7 +128,9 @@ pub async fn save_attachment(app: tauri::AppHandle, state: State<'_, AppState>, 
     let Some(file) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
         return Ok(false);
     };
-    std::fs::write(file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?, bytes)?;
+    let path = file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?;
+    std::fs::write(&path, bytes)?;
+    *state.last_saved() = Some(path);
     Ok(true)
 }
 
@@ -154,15 +156,26 @@ fn save_bytes(app: &tauri::AppHandle, name: &str, bytes: &[u8]) -> CmdResult<boo
     if bytes.len() > MAX_EXPORT {
         return Err(CmdError::invalid("This export is too large."));
     }
-    if let Some(dir) = e2e_dir() {
-        std::fs::write(dir.join(&name), bytes)?;
-        return Ok(true);
-    }
-    let Some(file) = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]).blocking_save_file() else {
-        return Ok(false);
+    let path = match e2e_dir() {
+        Some(dir) => dir.join(&name),
+        None => {
+            let Some(file) = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]).blocking_save_file()
+            else {
+                return Ok(false);
+            };
+            file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?
+        }
     };
-    std::fs::write(file.into_path().map_err(|e| CmdError::invalid(e.to_string()))?, bytes)?;
+    std::fs::write(&path, bytes)?;
+    *app.state::<AppState>().last_saved() = Some(path);
     Ok(true)
+}
+
+/// Hands the file last saved (an export or a receipt) to Simple Vault. The path never comes from the window.
+#[tauri::command]
+pub async fn send_saved_to_vault(state: State<'_, AppState>) -> CmdResult<()> {
+    let file = state.last_saved().clone().ok_or_else(|| CmdError::invalid("Save a file first."))?;
+    crate::vault::send(&file).map_err(CmdError::invalid)
 }
 
 /// Writes a table as CSV, Excel or JSON (with the formula guard) and saves it where the user picks.

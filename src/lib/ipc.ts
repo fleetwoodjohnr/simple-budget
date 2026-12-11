@@ -55,6 +55,8 @@ export const api = {
   getAttachments: (txnId: number) => call<[number, string, string, number][]>('get_attachments', { txnId }),
   getAttachment: (id: number) => call<ArrayBuffer>('get_attachment', { id }),
   saveAttachment: (id: number) => call<boolean>('save_attachment', { id }),
+  /** Hands the file last saved (an export or a receipt) to Simple Vault. */
+  sendSavedToVault: () => call<void>('send_saved_to_vault'),
   exportTable: (name: string, format: 'csv' | 'xlsx' | 'json', table: T.ExportTable) => call<boolean>('export_table', { name, format, table }),
   exportTransactions: (name: string, format: 'csv' | 'xlsx' | 'json', query: T.TxnQuery) => call<boolean>('export_transactions', { name, format, query }),
   /** Saves bytes made here (PNG, PDF, a dashboard file). The name goes in a header, so it's kept to plain ASCII. */

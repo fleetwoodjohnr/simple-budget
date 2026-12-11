@@ -53,6 +53,8 @@ pub struct AppState {
     pub session: Mutex<Option<Session>>,
     /// A backup file the user picked to restore; the path never goes to the window.
     pub pending_restore: Mutex<Option<std::path::PathBuf>>,
+    /// The file last saved (an export or a receipt), for "Save to Simple Vault"; never sent to the window.
+    pub last_saved: Mutex<Option<std::path::PathBuf>>,
     /// Whether this build has the updater (a release build with a signing key).
     pub updater: bool,
     /// The last update found; installed only after the user asks.
@@ -79,6 +81,7 @@ impl AppState {
             config: Mutex::new(config),
             session: Mutex::new(None),
             pending_restore: Mutex::new(None),
+            last_saved: Mutex::new(None),
             updater,
             update: Mutex::new(None),
             link: Mutex::new(None),
@@ -102,6 +105,10 @@ impl AppState {
 
     pub fn pending_restore(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
         lock(&self.pending_restore)
+    }
+
+    pub fn last_saved(&self) -> MutexGuard<'_, Option<std::path::PathBuf>> {
+        lock(&self.last_saved)
     }
 
     pub fn update(&self) -> MutexGuard<'_, Option<tauri_plugin_updater::Update>> {

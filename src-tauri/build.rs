@@ -88,6 +88,7 @@ const COMMANDS: &[&str] = &[
     "visual_write",
     "visual_unpublish",
     "visual_outputs",
+    "send_saved_to_vault",
     "backup_create",
     "backup_pick",
     "backup_inspect",

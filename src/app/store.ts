@@ -60,6 +60,8 @@ export interface Toast {
   id: number
   kind: 'success' | 'error' | 'info'
   message: string
+  /** A button on the toast. */
+  action?: { label: string; run: () => void }
 }
 
 export interface AppStore {
@@ -81,11 +83,18 @@ export const get = useApp.getState
 export const set = useApp.setState
 
 let toastId = 0
-export function toast(message: string, kind: Toast['kind'] = 'info') {
+export function toast(message: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
   const id = ++toastId
-  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message }] }))
-  setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 6000 : 3500)
+  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message, action }] }))
+  setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' || action ? 6000 : 3500)
 }
+
+/** After an export or a receipt is saved: offers to put a copy in Simple Vault too. */
+export const saved = (message: string) =>
+  toast(message, 'success', {
+    label: 'Save to Simple Vault',
+    run: () => void api.sendSavedToVault().then(() => toast('Sent to Simple Vault', 'success'), (e) => toast(errorMessage(e), 'error')),
+  })
 
 export const go = (page: Page) => set({ page, dialog: null })
 

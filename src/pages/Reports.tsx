@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { type ChartData, runChart, useChartData } from '../app/chart'
 import { DashGrid, ROW, settle } from '../app/dashgrid'
-import { toast } from '../app/store'
+import { saved, toast } from '../app/store'
 import { type Dashboard, REPORTS } from '../lib/dashboard'
 import { addMonths, today } from '../lib/finance'
 import { api, errorMessage } from '../lib/ipc'
@@ -138,7 +138,7 @@ function DataExports({ data }: { data: ChartData }) {
   const save = async (it: (typeof items)[number], f: Fmt) => {
     try {
       const ok = it.table ? await api.exportTable(fileName(it.name, f), f, it.table()) : await api.exportTransactions(fileName(it.name, f), f, {})
-      if (ok) toast(`${it.name} exported`, 'success')
+      if (ok) saved(`${it.name} exported`)
     } catch (e) {
       toast(errorMessage(e), 'error')
     }

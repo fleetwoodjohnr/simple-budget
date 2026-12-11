@@ -8,7 +8,7 @@ import { ChartBuilder } from '../app/builder'
 import { type ChartData, runChart, useChartData } from '../app/chart'
 import { DashGrid, below, settle } from '../app/dashgrid'
 import { publishAll, publishSoon } from '../app/publish'
-import { go, reload as reloadData, toast, useApp } from '../app/store'
+import { go, reload as reloadData, saved, toast, useApp } from '../app/store'
 import { check } from '../lib/calc'
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, type Tile, TEMPLATES, newChart, newTileId, parseDashboard, reid } from '../lib/dashboard'
 import { monthLabel, today } from '../lib/finance'
@@ -163,7 +163,7 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
     const calcs = data.calcs.filter((c) => used.has(`calc:${c.id}`) && !BUILTIN_CALCS.some((b) => b.id === c.id))
     const body = { format: FILE_FORMAT, version: 1, name: doc.name, dashboard: d, calcs }
     try {
-      if (await api.saveExport(fileName(doc.name, 'json'), new TextEncoder().encode(JSON.stringify(body, null, 2)))) toast('Dashboard file saved', 'success')
+      if (await api.saveExport(fileName(doc.name, 'json'), new TextEncoder().encode(JSON.stringify(body, null, 2)))) saved('Dashboard file saved')
     } catch (e) {
       toast(errorMessage(e), 'error')
     }
@@ -332,7 +332,7 @@ export async function saveImage(el: HTMLElement, title: string, range: Range | n
     const label = !range ? null : range.preset === 'custom' ? `${range.from} to ${range.to}` : PRESETS.find((p) => p.id === range.preset)?.label
     const { canvas, breaks } = await paint(el, title, [label && `Dates: ${label}`, `Made ${new Date().toLocaleDateString()}`].filter(Boolean).join(' · '))
     const bytes = kind === 'png' ? await pngBytes(canvas) : await pdfBytes(canvas, breaks, navigator.language === 'en-US' ? 'letter' : 'a4')
-    if (await api.saveExport(fileName(title, kind), bytes)) toast(kind === 'png' ? 'Image saved' : 'PDF saved', 'success')
+    if (await api.saveExport(fileName(title, kind), bytes)) saved(kind === 'png' ? 'Image saved' : 'PDF saved')
   } catch (e) {
     toast(errorMessage(e), 'error')
   }
@@ -343,7 +343,7 @@ export async function saveTileData(t: Tile, data: ChartData, d: Dashboard, forma
   if (!t.chart) return
   try {
     const r = runChart({ ...t.chart, query: { ...t.chart.query, limit: undefined } }, data, d)
-    if (await api.exportTable(fileName(t.chart.title || 'chart', format), format, toTable(r))) toast('Data exported', 'success')
+    if (await api.exportTable(fileName(t.chart.title || 'chart', format), format, toTable(r))) saved('Data exported')
   } catch (e) {
     toast(errorMessage(e), 'error')
   }

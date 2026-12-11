@@ -2,6 +2,11 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+* After an export or a receipt is saved, its message offers **Save to Simple Vault**: Simple Vault
+  adds the saved file to a vault (unlocking it first if it is locked). The saved file stays where it is.
+
 ## 0.1.1 (2026-12-10)
 
 * Connecting a bank: if Plaid's page doesn't open in the browser, the waiting window now has

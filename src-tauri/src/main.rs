@@ -3,6 +3,7 @@
 
 mod commands;
 mod state;
+mod vault;
 
 use simple_budget_core::paths::AppPaths;
 
@@ -108,6 +109,7 @@ fn main() {
             commands::visual::visual_write,
             commands::visual::visual_unpublish,
             commands::visual::visual_outputs,
+            commands::data::send_saved_to_vault,
             commands::data::backup_create,
             commands::data::backup_pick,
             commands::data::backup_inspect,

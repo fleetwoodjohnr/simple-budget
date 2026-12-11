@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { EChart } from '../app/chart'
 import { AccountSelect } from '../app/pickers'
-import { set, toast, useApp, type Data } from '../app/store'
+import { saved, set, toast, useApp, type Data } from '../app/store'
 import * as B from '../lib/budget'
 import { esc, theme } from '../lib/charts'
 import { type Adjustment, type Event, type Forecast, type Planned, type Scenario, everydaySpending, forecast, parsePlanned, parseScenario, rollup } from '../lib/forecast'
@@ -82,7 +82,7 @@ export function CashFlow() {
         columns: [{ label: 'Month (projected)', type: 'date' }, { label: 'Money in', type: 'money' }, { label: 'Money out', type: 'money' }, { label: 'Cash at end', type: 'money' }, ...(alt ? [{ label: `Cash at end (${altName})`, type: 'money' as const }] : [])],
         rows: rows.map((r, i) => [r.start, r.in, r.out, r.end, ...(alt ? [altRows[i]?.end ?? null] : [])]),
       })
-      if (ok) toast('Forecast exported', 'success')
+      if (ok) saved('Forecast exported')
     } catch (e) {
       toast(errorMessage(e), 'error')
     }

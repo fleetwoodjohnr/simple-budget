@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Paperclip, Plus, Trash2, X } from 'lucide-react'
-import { mutate, toast, useApp } from '../app/store'
+import { mutate, saved, toast, useApp } from '../app/store'
 import { AccountSelect, CategorySelect, KindSelect } from '../app/pickers'
 import { api, errorMessage } from '../lib/ipc'
 import { dateLabel, today } from '../lib/finance'
@@ -291,8 +291,9 @@ function Receipts({ r }: { r: TxnRow }) {
   const refresh = () => api.getAttachments(r.id).then(setList).catch(() => setList([]))
   useEffect(() => void refresh(), [r.id, r.attachments])
   useEffect(() => () => void (view && URL.revokeObjectURL(view.url)), [view])
+  const saveReceipt = (id: number) => api.saveAttachment(id).then((ok) => ok && saved('Receipt saved'), (e) => toast(errorMessage(e), 'error'))
   const open = async (id: number, name: string, mime: string) => {
-    if (mime === 'application/pdf') return void api.saveAttachment(id).catch((e) => toast(errorMessage(e), 'error'))
+    if (mime === 'application/pdf') return void saveReceipt(id)
     const bytes = await api.getAttachment(id)
     setView({ url: URL.createObjectURL(new Blob([bytes], { type: mime })), name })
   }
@@ -305,7 +306,7 @@ function Receipts({ r }: { r: TxnRow }) {
             {name}
           </button>
           <span className="text-text-3">{Math.max(1, Math.round(size / 1024))} KB</span>
-          <IconBtn label="Save a copy" size="sm" onClick={() => api.saveAttachment(id).catch((e) => toast(errorMessage(e), 'error'))}>
+          <IconBtn label="Save a copy" size="sm" onClick={() => void saveReceipt(id)}>
             <Download className="size-3.5" />
           </IconBtn>
           <IconBtn label="Delete receipt" size="sm" onClick={() => mutate(() => api.deleteAttachment(id)).then(refresh)}>

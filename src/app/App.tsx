@@ -23,6 +23,18 @@ function Toasts() {
         <div key={t.id} className="slide-up pointer-events-auto flex max-w-[620px] items-center gap-2.5 rounded-xl bg-[#1c1c22] px-4 py-2.5 text-[13px] text-white shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)] dark:bg-[#2a2a30]">
           {t.kind === 'success' ? <CheckCircle2 className="size-4 shrink-0 text-emerald-400" /> : t.kind === 'error' ? <AlertCircle className="size-4 shrink-0 text-red-400" /> : <Info className="size-4 shrink-0 text-sky-300" />}
           {t.message}
+          {t.action && (
+            <button
+              type="button"
+              className="ml-1 shrink-0 rounded-md px-2 py-0.5 font-medium text-emerald-300 hover:bg-white/10"
+              onClick={() => {
+                useApp.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }))
+                t.action?.run()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>
