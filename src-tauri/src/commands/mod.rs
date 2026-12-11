@@ -4,6 +4,7 @@
 pub mod data;
 pub mod import;
 pub mod plaid;
+pub mod quotes;
 pub mod update;
 
 use secrecy::{ExposeSecret, SecretString};

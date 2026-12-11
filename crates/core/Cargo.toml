@@ -27,6 +27,8 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 # Plaid over HTTPS with rustls (Mozilla roots); no OpenSSL on the network path.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["time"] }
+# Already in the tree through reqwest; a few quote requests at a time.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 csv = "1"
 rust_xlsxwriter = "0.102"
 calamine = { version = "0.40", default-features = false, features = ["dates"] }

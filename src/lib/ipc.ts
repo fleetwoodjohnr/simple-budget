@@ -126,7 +126,13 @@ export const api = {
   plaidSync: (itemId: string | null = null) => call<T.SyncOutcome[]>('plaid_sync', { itemId }),
   plaidResume: () => call<T.LinkPoll[]>('plaid_resume'),
   plaidRemoveItem: (itemId: string, force: boolean) => call<void>('plaid_remove_item', { itemId, force }),
-  openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'project' | 'releases') => call<void>('open_help', { page }),
+  openHelp: (page: 'plaid_signup' | 'plaid_keys' | 'plaid_trial' | 'plaid_sandbox' | 'plaid_oauth' | 'finnhub_signup' | 'finnhub_keys' | 'project' | 'releases') => call<void>('open_help', { page }),
+
+  // Live stock prices (Finnhub, the user's own key; the backend picks the symbols from the holdings)
+  quotesStatus: () => call<{ configured: boolean; symbols: number }>('quotes_status'),
+  quotesSaveKey: (key: string) => call<void>('quotes_save_key', { key }),
+  quotesForgetKey: () => call<void>('quotes_forget_key'),
+  getQuotes: () => call<T.Quotes | null>('get_quotes'),
   importOpen: () => call<T.ImportFile | null>('import_open'),
   importPreview: (mapping: T.ImportMapping | null, targets: T.ImportTarget[]) => call<T.ImportPreview>('import_preview', { mapping, targets }),
   importCommit: (mapping: T.ImportMapping | null, targets: T.ImportTarget[], includeLikely: boolean) =>

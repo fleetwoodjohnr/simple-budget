@@ -14,6 +14,8 @@ pub struct Session {
     pub key: DbKey,
     /// A file being imported: parsed, waiting for the user's column mapping. Gone on lock.
     pub import: Option<crate::import::Pending>,
+    /// The last live stock prices. Gone on lock.
+    pub quotes: Option<crate::quotes::Cached>,
 }
 
 pub enum Unlock {
@@ -53,7 +55,7 @@ pub fn create(
         let scale = std::env::var("SIMPLE_BUDGET_DEMO_SCALE").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).clamp(1, 200);
         crate::demo::install(&mut conn, crate::today(), scale)?;
     }
-    Ok((Session { profile, conn, key, import: None }, code))
+    Ok((Session { profile, conn, key, import: None, quotes: None }, code))
 }
 
 pub fn unlock(paths: &AppPaths, keyring: Option<&dyn Keyring>, profile: Profile, how: Unlock) -> Result<Session> {
@@ -67,7 +69,7 @@ pub fn unlock(paths: &AppPaths, keyring: Option<&dyn Keyring>, profile: Profile,
         Unlock::Biometric => store.unlock_biometric()?,
     };
     let conn = db::open(&dir, &key)?;
-    Ok(Session { profile, conn, key, import: None })
+    Ok(Session { profile, conn, key, import: None, quotes: None })
 }
 
 /// Deletes a profile's database, backups and keys. The caller must have closed its session.

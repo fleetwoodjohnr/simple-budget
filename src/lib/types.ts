@@ -475,3 +475,18 @@ export interface ExportTable {
   columns: { label: string; type: 'text' | 'date' | 'money' | 'number' | 'percent' }[]
   rows: (string | number | boolean | null)[][]
 }
+
+export interface Quote {
+  price: number
+  change: number | null
+  changePct: number | null
+  prevClose: number | null
+  /** Unix seconds of the last trade. */
+  time: number | null
+}
+
+export interface Quotes {
+  quotes: Record<string, Quote>
+  skipped: number
+  fetchedAt: string
+}

@@ -289,59 +289,21 @@ mod tests {
         assert_eq!(r.unwrap_err().code(), "ITEM_LOGIN_REQUIRED");
     }
 
-    /// A stub Plaid on 127.0.0.1: answers each request by path, one request per connection.
-    fn stub(routes: &'static [(&'static str, &'static str)]) -> (String, std::thread::JoinHandle<Vec<String>>) {
-        use std::io::{BufRead, BufReader, Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let h = std::thread::spawn(move || {
-            let mut seen = Vec::new();
-            for _ in 0..routes.len() {
-                let (stream, _) = listener.accept().unwrap();
-                let mut r = BufReader::new(stream);
-                let mut line = String::new();
-                r.read_line(&mut line).unwrap();
-                let path = line.split_whitespace().nth(1).unwrap_or_default().to_string();
-                let mut len = 0;
-                loop {
-                    let mut h = String::new();
-                    r.read_line(&mut h).unwrap();
-                    if h == "\r\n" {
-                        break;
-                    }
-                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
-                        len = v.trim().parse().unwrap();
-                    }
-                }
-                r.read_exact(&mut vec![0; len]).unwrap();
-                let body = routes.iter().find(|(p, _)| *p == path).map_or("{}", |(_, b)| b);
-                let mut w = r.into_inner();
-                write!(
-                    w,
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .unwrap();
-                seen.push(path);
-            }
-            seen
-        });
-        (base, h)
-    }
-
     #[tokio::test]
     async fn every_account_gets_its_balance_not_only_those_in_the_sync() {
         // The sync lists only the checking account (it had a transaction); the investment account, like a
         // trust or brokerage account, is never in it. Its new balance must still arrive.
-        let (base, server) = stub(&[
+        let (base, server) = crate::stub_server(&[
             (
                 "/transactions/sync",
+                200,
                 r#"{"added":[{"transaction_id":"t1","account_id":"chk","amount":5,"iso_currency_code":"USD","date":"2026-12-01","name":"X","pending":false}],
                     "modified":[],"removed":[],"next_cursor":"c1","has_more":false,
                     "accounts":[{"account_id":"chk","balances":{"current":100,"available":100,"iso_currency_code":"USD"},"name":"Checking","type":"depository"}]}"#,
             ),
             (
                 "/accounts/get",
+                200,
                 r#"{"accounts":[{"account_id":"chk","balances":{"current":100,"available":100,"iso_currency_code":"USD"},"name":"Checking","type":"depository"},
                                 {"account_id":"trust","balances":{"current":25000.5,"iso_currency_code":"USD"},"name":"Family Trust","type":"investment"}]}"#,
             ),

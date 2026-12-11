@@ -2,14 +2,15 @@
 // show holdings and transactions as the brokerage reports them. Contributions and withdrawals are kept
 // apart from market changes, and no rate of return is claimed.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, TrendingUp } from 'lucide-react'
 import { EChart } from '../app/chart'
-import { useApp } from '../app/store'
+import { go, useApp } from '../app/store'
 import { esc, theme } from '../lib/charts'
 import { addDays, addMonths, dateLabel, isLiability, monthEnd, monthStart, netWorth, netWorthSeries, today as todayFn } from '../lib/finance'
 import { formatMoney } from '../lib/money'
-import type { Account, InvTxn } from '../lib/types'
+import type { Account, Holding, InvTxn, Quotes } from '../lib/types'
+import { api, isCmdError } from '../lib/ipc'
 import { Btn, Segmented, cx } from '../ui'
 import { Card, Empty, Kpi, Page } from '../ui/page'
 import { AddAccount, EditBalance, balanceNote } from './Accounts'
@@ -163,6 +164,53 @@ function txnLabel(t: InvTxn): { label: string; flow: 'in' | 'out' | null } {
   return { label: { buy: 'Buy', sell: 'Sell', transfer: 'Transfer', cancel: 'Cancelled' }[t.kind] ?? (sub ? sub[0].toUpperCase() + sub.slice(1) : 'Other'), flow: null }
 }
 
+/** Live prices for the holdings, when the user saved a Finnhub key: about every minute while the
+ *  window is visible, at most ~30 requests a minute, every 15 minutes while the market is closed,
+ *  and backing off when Finnhub says to slow down. */
+function useQuotes(symbols: number) {
+  const [state, setState] = useState<{ q: Quotes | null; error: string | null }>({ q: null, error: null })
+  useEffect(() => {
+    if (!symbols) return
+    let stop = false
+    let timer = 0
+    let backoff = 1
+    const base = Math.max(60, symbols * 2) * 1000
+    const tick = async () => {
+      let next = base
+      if (!document.hidden) {
+        try {
+          const q = await api.getQuotes()
+          if (stop) return
+          setState({ q, error: null })
+          backoff = 1
+          if (!q) return // no key
+          const newest = Math.max(0, ...Object.values(q.quotes).map((x) => x.time ?? 0))
+          if (newest * 1000 < Date.now() - 15 * 60_000) next = 15 * 60_000 // no trade for 15 minutes: market closed
+        } catch (e) {
+          if (stop) return
+          setState((s) => ({ ...s, error: isCmdError(e) ? e.message : 'Couldn’t get live prices.' }))
+          if (isCmdError(e) && e.code === 'bad_key') return
+          backoff = Math.min(backoff * 2, 15)
+          next = base * backoff
+        }
+      }
+      if (!stop) timer = window.setTimeout(tick, next)
+    }
+    void tick()
+    return () => {
+      stop = true
+      clearTimeout(timer)
+    }
+  }, [symbols])
+  return state
+}
+
+/** A holding's value at the live price, in cents; null without a quote. */
+const liveValue = (h: Holding, q: Quotes | null) => {
+  const p = h.ticker ? q?.quotes[h.ticker.trim().toUpperCase()] : undefined
+  return p ? Math.round(Number(h.quantity) * p.price * 100) : null
+}
+
 export function Investments() {
   const data = useApp((s) => s.data)!
   const dark = useApp((s) => s.dark)
@@ -176,6 +224,12 @@ export function Investments() {
   const change = investmentChange(data.balances, accounts, data.invTxns, yearAgo)
   const withBasis = data.holdings.filter((h) => h.value !== null && h.costBasis !== null)
   const gain = withBasis.reduce((s, h) => s + h.value! - h.costBasis!, 0)
+  const tickers = useMemo(() => [...new Set([...data.holdings].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).flatMap((h) => (h.ticker ? [h.ticker.trim().toUpperCase()] : [])))], [data.version])
+  const live = useQuotes(tickers.length)
+  const priced = data.holdings.filter((h) => liveValue(h, live.q) !== null)
+  const liveTotal = total + priced.reduce((s, h) => s + liveValue(h, live.q)! - (h.value ?? 0), 0)
+  const dayChange = priced.reduce((s, h) => s + Math.round(Number(h.quantity) * (live.q!.quotes[h.ticker!.trim().toUpperCase()].change ?? 0) * 100), 0)
+  const liveAt = live.q ? new Date(live.q.fetchedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : null
 
   const history = useMemo(() => {
     const h = investmentHistory(data.balances, accounts, data.invTxns, monthEnds(today, 24))
@@ -216,8 +270,39 @@ export function Investments() {
   const name = new Map(data.accounts.map((a) => [a.id, a.name]))
   return (
     <Page title="Investments" subtitle="Holdings and activity as your brokerage reports them. Money you put in or take out is shown apart from market changes." wide>
+      {live.q && tickers.some((t) => live.q!.quotes[t]) && (
+        <div className="mb-3 flex gap-2 overflow-x-auto rounded-xl border border-border bg-panel px-3 py-2" role="list" aria-label="Live prices">
+          {tickers.flatMap((t) => {
+            const p = live.q!.quotes[t]
+            if (!p) return []
+            const up = (p.change ?? 0) >= 0
+            return [
+              <div key={t} role="listitem" className="flex shrink-0 items-baseline gap-1.5 rounded-md px-2 py-1 text-[12.5px] tabular">
+                <span className="font-semibold">{t}</span>
+                <span>{p.price.toLocaleString(undefined, { style: 'currency', currency: 'USD' })}</span>
+                {p.change !== null && (
+                  <span className={up ? 'text-success' : 'text-danger'}>
+                    {up ? '▲' : '▼'} {Math.abs(p.change).toFixed(2)}
+                    {p.changePct !== null && ` (${Math.abs(p.changePct).toFixed(2)}%)`}
+                  </span>
+                )}
+              </div>,
+            ]
+          })}
+        </div>
+      )}
+      {live.error && <p className="mb-3 text-[12px] text-danger">{live.error}</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Total value" value={formatMoney(total)} detail={`${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}, ${accounts.filter((a) => RETIREMENT.test(a.subtype ?? '') || RETIREMENT.test(a.name)).length} for retirement`} />
+        {priced.length ? (
+          <Kpi
+            label={`Value at live prices, ${liveAt}`}
+            value={formatMoney(liveTotal)}
+            tone={dayChange > 0 ? 'good' : dayChange < 0 ? 'bad' : undefined}
+            detail={`${formatMoney(dayChange, { sign: 'always' })} today on ${priced.length} of ${data.holdings.length} holdings · ${formatMoney(total)} as your brokerage last reported`}
+          />
+        ) : (
+          <Kpi label="Total value" value={formatMoney(total)} detail={`${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}, ${accounts.filter((a) => RETIREMENT.test(a.subtype ?? '') || RETIREMENT.test(a.name)).length} for retirement`} />
+        )}
         <Kpi label="Put in, last 12 months" value={formatMoney(contributed - withdrawn, { sign: 'always' })} detail={`${formatMoney(contributed)} contributed · ${formatMoney(withdrawn)} withdrawn`} />
         <Kpi
           label="Market change and income, last 12 months"
@@ -256,8 +341,8 @@ export function Investments() {
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="border-b border-border text-text-2">
-                {['Holding', 'Account', 'Type', 'Quantity', 'Price', 'Value', 'Cost basis', 'Gain'].map((h, i) => (
-                  <th key={h} className={cx('px-3 py-2 font-medium', i < 3 ? 'text-left' : 'text-right', i === 0 && 'pl-4', i === 7 && 'pr-4')}>
+                {['Holding', 'Account', 'Type', 'Quantity', 'Price', 'Value', ...(live.q ? ['Live price', 'Live value'] : []), 'Cost basis', 'Gain'].map((h, i, all) => (
+                  <th key={h} className={cx('px-3 py-2 font-medium', i < 3 ? 'text-left' : 'text-right', i === 0 && 'pl-4', i === all.length - 1 && 'pr-4')}>
                     {h}
                   </th>
                 ))}
@@ -276,6 +361,12 @@ export function Investments() {
                     <td className="px-3 py-1.5 text-right tabular">{Number(h.quantity).toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
                     <td className="px-3 py-1.5 text-right tabular">{h.price === null ? '—' : `$${Number(h.price).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}</td>
                     <td className="px-3 py-1.5 text-right font-medium tabular">{h.value === null ? '—' : formatMoney(h.value)}</td>
+                    {live.q && (
+                      <>
+                        <td className="px-3 py-1.5 text-right tabular">{h.ticker && live.q.quotes[h.ticker.trim().toUpperCase()] ? live.q.quotes[h.ticker.trim().toUpperCase()].price.toLocaleString(undefined, { style: 'currency', currency: 'USD' }) : '—'}</td>
+                        <td className="px-3 py-1.5 text-right font-medium tabular">{liveValue(h, live.q) === null ? '—' : formatMoney(liveValue(h, live.q)!)}</td>
+                      </>
+                    )}
                     <td className="px-3 py-1.5 text-right tabular">{h.costBasis === null ? '—' : formatMoney(h.costBasis)}</td>
                     <td className={cx('py-1.5 pl-3 pr-4 text-right tabular', g !== null && g > 0 && 'text-success', g !== null && g < 0 && 'text-danger')}>{g === null ? '—' : formatMoney(g, { sign: 'always' })}</td>
                   </tr>
@@ -283,7 +374,20 @@ export function Investments() {
               })}
             </tbody>
           </table>
-          <p className="px-4 py-2 text-[11.5px] text-text-3">Prices and values as of the last update from your brokerage; Simple Budget doesn’t fetch market prices.</p>
+          <p className="px-4 py-2 text-[11.5px] text-text-3">
+            Price, value, cost basis and gain are as of the last update from your brokerage.{' '}
+            {live.q ? (
+              `Live prices from Finnhub, ${liveAt}${live.q.skipped ? `; the ${live.q.skipped} smallest holdings aren’t priced live` : ''}. Live values are shown beside your brokerage’s figures, never in place of them.`
+            ) : (
+              <>
+                For live prices, add a free Finnhub key in{' '}
+                <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => go('settings')}>
+                  Settings
+                </button>
+                .
+              </>
+            )}
+          </p>
         </div>
       </Card>
       <Card title="Activity" pad={false} className="mt-3">

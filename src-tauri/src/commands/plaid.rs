@@ -351,6 +351,8 @@ pub async fn open_help(app: tauri::AppHandle, page: String) -> CmdResult<()> {
         "plaid_trial" => "https://plaid.com/docs/account/billing/",
         "plaid_sandbox" => "https://plaid.com/docs/sandbox/test-credentials/",
         "plaid_oauth" => "https://plaid.com/docs/link/oauth/",
+        "finnhub_signup" => "https://finnhub.io/register",
+        "finnhub_keys" => "https://finnhub.io/dashboard",
         "project" => "https://github.com/fleetwoodjohnr/simple-budget",
         "releases" => super::update::RELEASES,
         _ => return Err(CmdError::invalid("Unknown help page.")),

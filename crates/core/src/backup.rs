@@ -185,7 +185,7 @@ pub fn restore(profile_dir: &Path, slot: &mut Option<Session>, src: &Path, passw
     std::fs::rename(&fresh, &live)?;
     // Opening runs any migrations a backup from an older version needs.
     let conn = db::open(profile_dir, &key)?;
-    *slot = Some(Session { profile, conn, key, import: None });
+    *slot = Some(Session { profile, conn, key, import: None, quotes: None });
     Ok(info)
 }
 

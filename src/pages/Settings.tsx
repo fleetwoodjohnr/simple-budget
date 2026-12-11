@@ -297,12 +297,58 @@ function Appearance() {
   )
 }
 
+function LiveQuotes() {
+  const [st, setSt] = useState<{ configured: boolean; symbols: number } | null>(null)
+  const [adding, setAdding] = useState(false)
+  const refresh = () => void api.quotesStatus().then(setSt, () => {})
+  useEffect(refresh, [])
+  if (!st) return null
+  return (
+    <Card title="Live stock prices">
+      <Row
+        title={st.configured ? 'Finnhub key saved' : 'Off'}
+        text={
+          <>
+            Shows live prices for your holdings on Investments, using your own free key from Finnhub. Only the ticker symbols you hold
+            {st.symbols ? ` (${st.symbols} now)` : ''} are sent to Finnhub, never amounts, accounts or names. The key stays in this profile’s encrypted database.{' '}
+            <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => void api.openHelp(st.configured ? 'finnhub_keys' : 'finnhub_signup')}>
+              {st.configured ? 'Your Finnhub dashboard' : 'Get a free key'}
+            </button>
+          </>
+        }
+      >
+        {st.configured && (
+          <Btn variant="ghost" onClick={() => api.quotesForgetKey().then(() => (toast('Live prices turned off'), refresh()), (e) => toast(errorMessage(e), 'error'))}>
+            Remove key
+          </Btn>
+        )}
+        <Btn onClick={() => setAdding(true)}>{st.configured ? 'Replace key…' : 'Add key…'}</Btn>
+      </Row>
+      {adding && (
+        <FormDialog
+          title="Add a Finnhub API key"
+          description="Sign up free at finnhub.io, then copy the API key from its dashboard. Simple Budget checks it with one price request before saving it."
+          fields={[{ key: 'key', label: 'API key', type: 'password' }]}
+          submitLabel="Check and save"
+          onSubmit={async (v) => {
+            await api.quotesSaveKey(v.key ?? '')
+            toast('Live prices turned on')
+            refresh()
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </Card>
+  )
+}
+
 export function Settings() {
   const info = useApp((s) => s.info!)
   return (
     <Page title="Settings">
       <div className="flex max-w-[760px] flex-col gap-3">
         <ConnectionsCard />
+        <LiveQuotes />
         <Card title="Organizing">
           <div className="flex flex-wrap gap-2">
             <Btn onClick={() => set({ dialog: { kind: 'categories' } })}>Categories…</Btn>
@@ -316,7 +362,7 @@ export function Settings() {
         <Profiles />
         <UpdatesCard />
         <Card title="About">
-          <Row title={`Simple Budget ${info.version}`} text={`Local-first and private: your financial data stays in an encrypted database on this computer. The app talks to your bank connection provider (Plaid) only when you connect or sync a bank.${info.updates.configured ? ' Update checks ask GitHub for the newest version number; they send no financial data.' : ''}`}>
+          <Row title={`Simple Budget ${info.version}`} text={`Local-first and private: your financial data stays in an encrypted database on this computer. The app talks to your bank connection provider (Plaid) only when you connect or sync a bank. With a Finnhub key, it sends the ticker symbols you hold to Finnhub for live prices.${info.updates.configured ? ' Update checks ask GitHub for the newest version number; they send no financial data.' : ''}`}>
             <span />
           </Row>
         </Card>
