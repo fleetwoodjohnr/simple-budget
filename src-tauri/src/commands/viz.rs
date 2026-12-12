@@ -93,7 +93,10 @@ mod tests {
         let args = |a: &[&str]| simpleviz_arg(a.iter().map(std::ffi::OsString::from).collect::<Vec<_>>());
         assert_eq!(args(&["simple-budget", "/home/me/Spending.simpleviz"]), Some("/home/me/Spending.simpleviz".into()));
         assert_eq!(args(&["simple-budget", "/home/me/A.SimpleViz"]), Some("/home/me/A.SimpleViz".into()));
+        #[cfg(not(windows))]
         assert_eq!(args(&["simple-budget", "file:///home/me/My%20board.simpleviz"]), Some("/home/me/My board.simpleviz".into()));
+        #[cfg(windows)]
+        assert_eq!(args(&["simple-budget", "file:///C:/Users/me/My%20board.simpleviz"]), Some(r"C:\Users\me\My board.simpleviz".into()));
         assert_eq!(args(&["/home/me/x.simpleviz"]), None, "the program itself");
         assert_eq!(args(&["simple-budget", "--x=a.simpleviz", "/home/me/notes.txt"]), None);
         assert_eq!(args(&["simple-budget"]), None);
