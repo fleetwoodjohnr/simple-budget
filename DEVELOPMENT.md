@@ -40,6 +40,13 @@ e2e/run.sh   # the real app under Xvfb via tauri-driver, with a throwaway home a
 `e2e/run.sh` needs `tauri-driver` (`cargo install tauri-driver`), `WebKitWebDriver`, `Xvfb` and
 `dbus-run-session`. It never touches your real data or keychain.
 
+Known flake (WebKitGTK 2.54 on Fedora 45, seen 2026-12-12): about one run in three stops with
+`RemoteDisconnected` / `Connection reset by peer`, at any step, even the first click. The page's web
+process ends, and WebKitWebDriver then kills the app it started, so there's no panic or core dump.
+Simple Budget 0.3.0 does the same (5 of 12 runs), so it isn't this code. If the failure is that, run it
+again. `E2E_APP=target/debug/simple-budget` reuses the build. The `--- processes still running ---`
+list it prints shows the state.
+
 ## Versions
 
 The `@tauri-apps/api` npm package must match the `tauri` crate's minor version (the CLI refuses to
