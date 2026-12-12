@@ -114,5 +114,7 @@ scripts          release helpers (version check, update feeds, update rehearsal)
   copy the database, and restart.
 * `.github/workflows/ci.yml` runs formatting, Clippy, tests, audits, the end-to-end test and the update
   rehearsal. `release.yml` builds Linux (AppImage, deb, rpm; x86_64 and ARM64), Windows (NSIS and MSI
-  on x64, NSIS on ARM64) and a universal macOS app (each registers `.simpleviz` files, opened in New
-  dashboard; one app runs at a time, so a second start hands its file to the first), then the Arch package, and publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).
+  on x64, NSIS on ARM64) and a universal macOS app. The deb, rpm and Arch packages (with a
+  shared-mime-info definition), the Windows installers and the macOS app register `.simpleviz` files;
+  the AppImage doesn't. A file opens in New dashboard. One app runs at a time
+  (`tauri-plugin-single-instance`), so a second start hands its file to the first; then the Arch package, and publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).

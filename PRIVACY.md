@@ -16,7 +16,9 @@ Your financial data stays in an encrypted database on your computer ([SECURITY.m
 Apps you pair on this computer, like Simple Viz, can read your budget's tables through the Simple Suite
 link while Simple Budget is open and unlocked (Settings → Connected apps; [docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)).
 That connection never leaves your computer, and those apps never get your bank sign-ins, Plaid keys or
-password. Simple Viz keeps what it reads in memory only, never in its files.
+password. Simple Viz keeps what it reads in memory, never in its project, cache or other files; like
+any DuckDB database it writes to its temporary folder only past its memory limit (by default 40% of the
+computer's memory, far more than a budget needs).
 
 Dashboards published from Simple Viz are kept in your encrypted database and drawn inside Simple
 Budget, by an engine that can't reach files or the network and that ends when Simple Budget locks. A
