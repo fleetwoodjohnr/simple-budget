@@ -77,6 +77,10 @@ scripts          release helpers (version check, update feeds, update rehearsal)
   user can open, pairing approved in the window, tokens kept as SHA-256, a fixed set of requests
   passed to the window, whose `src/lib/suite.ts` answers with the chart sources' tables. The backend
   never computes figures for it, so they can't disagree with the app.
+* `vizdash` (core) keeps dashboards from Simple Viz: each one's package (its design: charts,
+  calculated fields, filters, pages, never data) with the latest 50 revisions, saved only if the
+  revision it was based on is still the latest. Publishing arrives over the link (the `dashboards`
+  scope); the window checks every package with the shared core before the backend keeps it.
 * `src-tauri` holds the commands. `build.rs` lists them (`COMMANDS`) and generates the window's
   permission file from that list, so the window can call nothing else. Secrets never appear in a
   command's result.
@@ -92,6 +96,12 @@ scripts          release helpers (version check, update feeds, update rehearsal)
   `calc` (calculated fields: a small expression language with an allow-list of functions),
   `charts` (ECharts options for 19 chart types), `dashboard` (templates, import/export validation),
   `snapshot` (PNG and PDF export).
+* `src/viz`: dashboards from Simple Viz, drawn by `simple-viz-to-budget-core` (the engine Simple Viz
+  itself uses, a dependency of both apps: query compiler, calculated fields, charts, the dashboard
+  runtime, package checks) over DuckDB-WASM in a worker. The engine starts locked down (no extension
+  downloads, no files, no network, its configuration locked), loads the same tables the link serves
+  (`src/lib/suite.ts`, so both agree), runs only queries that pass the shared SQL gate, and ends when
+  the app locks. `convert.ts` turns one of your own dashboards into a package for "Open in Simple Viz".
 * PDFs are made in the window: each chart is drawn to a canvas and the pages are embedded as JPEG
   images in a minimal PDF writer. Text in them isn't selectable. Saving goes through the backend,
   which writes only to the path picked in the save dialog.
@@ -104,4 +114,5 @@ scripts          release helpers (version check, update feeds, update rehearsal)
   copy the database, and restart.
 * `.github/workflows/ci.yml` runs formatting, Clippy, tests, audits, the end-to-end test and the update
   rehearsal. `release.yml` builds Linux (AppImage, deb, rpm; x86_64 and ARM64), Windows (NSIS and MSI
-  on x64, NSIS on ARM64) and a universal macOS app, then the Arch package, and publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).
+  on x64, NSIS on ARM64) and a universal macOS app (each registers `.simpleviz` files, opened in New
+  dashboard; one app runs at a time, so a second start hands its file to the first), then the Arch package, and publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).

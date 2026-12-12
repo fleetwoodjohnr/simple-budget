@@ -43,6 +43,7 @@
     "allow-viz-home",
     "allow-viz-edit",
     "allow-open-link",
+    "allow-viz-opened",
     "allow-delete-doc",
     "allow-set-category",
     "allow-reset-category",

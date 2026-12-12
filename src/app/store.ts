@@ -61,6 +61,7 @@ export type Dialog =
   | { kind: 'categories' }
   | { kind: 'merchants' }
   | { kind: 'suite-pair'; rid: number; client: string; exe: string | null; scopes: string[] }
+  | { kind: 'message'; title: string; body: string }
 
 export interface Toast {
   id: number
@@ -82,9 +83,11 @@ export interface AppStore {
   /** Bank connections of the open profile (null for the demo profile or before loading). */
   plaid: T.PlaidStatus | null
   syncing: boolean
+  /** A .simpleviz file the system opened the app with, shown in New dashboard until it's added or cancelled. */
+  opened: { name: string; text: string } | null
 }
 
-export const useApp = create<AppStore>(() => ({ phase: 'loading', info: null, profile: null, page: 'overview', dialog: null, toasts: [], dark: false, data: null, plaid: null, syncing: false }))
+export const useApp = create<AppStore>(() => ({ phase: 'loading', info: null, profile: null, page: 'overview', dialog: null, toasts: [], dark: false, data: null, plaid: null, syncing: false, opened: null }))
 export const get = useApp.getState
 export const set = useApp.setState
 
@@ -163,7 +166,7 @@ export async function lock() {
   try {
     await api.lock()
   } finally {
-    set({ phase: 'locked', data: null, plaid: null, dialog: null, page: 'overview' })
+    set({ phase: 'locked', data: null, plaid: null, dialog: null, page: 'overview', opened: null })
     await refreshInfo().catch(() => {})
   }
 }

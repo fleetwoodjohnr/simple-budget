@@ -2,7 +2,7 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0 (unreleased)
 
 * **Pending transactions, start to finish.** A posted transaction now takes its pending one's place,
   with your category, notes and tags, even when the bank posts it in a later sync than the one that
@@ -34,6 +34,12 @@ All notable changes to Simple Budget. Versions follow [Semantic Versioning](http
 * **Open in Simple Viz** (a dashboard's **More** menu) makes a Simple Viz copy of one of your own
   dashboards and opens it there to change. It lists first what has no equivalent in Simple Viz, such
   as comparisons with another period; your dashboard stays as it is.
+* **`.svisual` files are retired.** Nothing offers a new one: "From Simple Viz" and "Publish for
+  Simple Viz…" are gone. Charts already shared that way keep working, and each says what replaces it
+  (**Replace with a live dashboard**). Reading and writing them will be removed in 0.5.0.
+* **`.simpleviz` files open in Simple Budget** (double-click, or Open With): New dashboard shows the
+  file, checked, and adds it only when you choose Create. Only one Simple Budget runs at a time; a
+  second start hands its file to the first and brings it forward.
 * Opening a profile upgrades its database (schema 4), keeping a copy of it first.
 
 ## 0.3.0 (2026-12-11)

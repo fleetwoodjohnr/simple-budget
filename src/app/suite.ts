@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event'
 import { api, docListeners, errorMessage } from '../lib/ipc'
 import { type SuiteCtx, describe, fingerprints, read } from '../lib/suite'
 import { loadChartData } from './chart'
-import { type Data, get, set, useApp } from './store'
+import { type Data, get, go, set, toast, useApp } from './store'
 
 let cached: { data: Data; ctx: Promise<SuiteCtx> } | null = null
 /** Tables apps have read since they were last all gone. */
@@ -79,7 +79,19 @@ docListeners.add(() => {
 // unlocking it starts in the background when there are Viz dashboards, and when one is published, so the first one
 // opens without the wait (several seconds: docs/PERFORMANCE.md).
 void listen('viz:changed', () => void (get().data && import('../viz/engine').then((m) => m.warm())))
+
+// A .simpleviz file the system opened the app with (double-click, Open With): once unlocked, shown in Dashboards'
+// New dashboard, which checks it and adds it only when the person chooses Create.
+const takeOpened = () =>
+  get().data &&
+  void api.vizOpened().then(
+    (f) => f && (set({ opened: f }), go('dashboards')),
+    (e) => toast(errorMessage(e), 'error'),
+  )
+void listen('simpleviz:open', takeOpened)
+
 useApp.subscribe((s, prev) => {
+  if (!prev.data && s.data) takeOpened()
   if (prev.data && !s.data) void import('../viz/engine').then((m) => m.close())
   else if (!prev.data && s.data)
     void api

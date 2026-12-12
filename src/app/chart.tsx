@@ -16,7 +16,7 @@ import { type CalcDef, type Result, run } from '../lib/query'
 import { type Ctx, scopeToAccounts } from '../lib/sources'
 import { fromVisual } from '../lib/visual'
 import { cx } from '../ui'
-import { type Data as AppData, useApp } from './store'
+import { type Data as AppData, set, useApp } from './store'
 
 echarts.use([BarChart, LineChart, PieChart, ScatterChart, TreemapChart, HeatmapChart, SankeyChart, GaugeChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent, VisualMapComponent, CalendarComponent, AriaComponent, CanvasRenderer])
 
@@ -306,6 +306,16 @@ export function ResultView({ type, result, options, title, badge, reset }: { typ
 
 /** A chart from a Simple Visual file. Read again when shown, when the window gets focus, every 15
  *  seconds while visible, and when the data changes, so it follows the app that writes it. */
+/** Where .svisual links (retired) are going: what to do instead. */
+export const showLiveHint = () =>
+  set({
+    dialog: {
+      kind: 'message',
+      title: 'Replace with a live dashboard',
+      body: 'Charts shared through .svisual files are being retired. Simple Viz now reads your budget live (in Simple Viz, Connect → Simple Budget). A dashboard you publish from Simple Viz with Publish to Simple Budget… shows here under Dashboards → From Simple Viz, live and with its filters. Then remove this chart, or stop publishing it.',
+    },
+  })
+
 export function VisualView({ id, title, version }: { id: string; title: boolean; version: number }) {
   const [s, setS] = useState<{ v: ReturnType<typeof fromVisual>; file: string; from: string; at?: string } | { error: string; missing: boolean } | null>(null)
   const load = useCallback(
@@ -342,7 +352,10 @@ export function VisualView({ id, title, version }: { id: string; title: boolean;
   const badge = (
     <span className="shrink-0 truncate text-[11px] text-text-3" title={`${s.file}, from ${s.from}`}>
       From {s.from}
-      {when && ` · updated ${when}`}
+      {when && ` · updated ${when}`} ·{' '}
+      <button type="button" className="font-medium text-accent-ink hover:underline" onClick={showLiveHint}>
+        Replace with a live dashboard
+      </button>
     </span>
   )
   return <ResultView type={s.v.type} result={s.v.result} options={{}} title={title ? s.v.title : undefined} badge={badge} reset={id + (s.at ?? '')} />

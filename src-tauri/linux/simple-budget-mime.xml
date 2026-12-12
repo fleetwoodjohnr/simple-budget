@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- .simpleviz: a dashboard's design from Simple Viz or Simple Budget (opened by Simple Budget). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.simple-viz.dashboard+json">
+    <comment>Simple Viz dashboard</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.simpleviz"/>
+  </mime-type>
+</mime-info>

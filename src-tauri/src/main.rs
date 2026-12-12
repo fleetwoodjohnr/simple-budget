@@ -19,15 +19,34 @@ fn main() {
     let context = tauri::generate_context!();
     // Only release builds signed by release.yml carry `plugins.updater` (with the public key).
     let updater = context.config().plugins.0.contains_key("updater");
-    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init());
+    // One Simple Budget at a time (one database, one link endpoint): opening a .simpleviz file while it runs hands
+    // the file to the running one. Registered first, as the plugin requires.
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            match commands::viz::simpleviz_arg(argv.into_iter().map(Into::into)) {
+                Some(path) => commands::viz::opened(app, path),
+                None => {
+                    if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                        let _ = w.unminimize();
+                        let _ = w.set_focus();
+                    }
+                }
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init());
     if updater {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
         .manage(state::AppState::new(paths, updater))
         .manage(suite::Suite::default())
+        .manage(commands::viz::Opened::default())
         .setup(|app| {
             suite::start(app.handle().clone());
+            if let Some(path) = commands::viz::simpleviz_arg(std::env::args_os()) {
+                commands::viz::opened(app.handle(), path);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -70,6 +89,7 @@ fn main() {
             commands::data::viz_home,
             commands::viz::viz_edit,
             commands::viz::open_link,
+            commands::viz::viz_opened,
             commands::data::delete_doc,
             commands::data::set_category,
             commands::data::reset_category,
@@ -162,9 +182,19 @@ fn main() {
         ])
         .build(context)
         .unwrap_or_else(|e| fatal("cannot start the user interface", e))
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                suite::stop(app);
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => suite::stop(app),
+            // macOS hands opened files to the running app instead of its command line.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                if let Some(path) = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("simpleviz")))
+                {
+                    commands::viz::opened(app, path);
+                }
             }
+            _ => {}
         });
 }

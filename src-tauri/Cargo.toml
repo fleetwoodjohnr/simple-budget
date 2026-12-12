@@ -25,6 +25,7 @@ serde_json.workspace = true
 secrecy.workspace = true
 # The Simple Suite link server (src/suite.rs): a local socket or named pipe.
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"] }
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }

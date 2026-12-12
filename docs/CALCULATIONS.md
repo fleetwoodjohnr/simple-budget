@@ -213,6 +213,13 @@ spending), computed per split line, with excluded transactions left out.
   - Debt to assets = Debts ÷ Assets × 100.
   The formula language has no access to files, the network or the page: it is parsed by the app and
   only allow-listed functions run, with limits on length and nesting.
+- **Dashboards from Simple Viz** are computed by Simple Viz's engine (DuckDB, in the window) over
+  the tables the Simple Suite link serves ([SIMPLE_SUITE_LINK.md](SIMPLE_SUITE_LINK.md)), so they
+  match Simple Viz showing the same dashboard: `transactions` follows the pending setting above, money
+  columns are exact to the cent, and their formulas are Simple Viz's. **Open in Simple Viz** carries a
+  dashboard's charts and calculated fields over with the same meaning (a balance is its value on the
+  period's last date; Average monthly spending divides by the months that have transactions, as here)
+  and lists what it can't: comparisons, "next 30 days", balances by quarter or year.
 
 ## Recurring payments and subscriptions
 

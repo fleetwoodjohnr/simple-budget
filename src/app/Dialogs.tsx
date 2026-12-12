@@ -39,6 +39,12 @@ export function Dialogs() {
       return <MerchantsDialog />
     case 'suite-pair':
       return <SuitePairDialog key={d.rid} d={d} />
+    case 'message':
+      return (
+        <Modal open onOpenChange={(o) => !o && close()} title={d.title} width={480} footer={<Btn variant="primary" onClick={close}>OK</Btn>}>
+          <p className="text-[13px] leading-relaxed text-text-2">{d.body}</p>
+        </Modal>
+      )
   }
 }
 

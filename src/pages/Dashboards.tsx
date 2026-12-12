@@ -9,8 +9,8 @@ import { AlertCircle, ArrowRight, Check, FileUp, LayoutDashboard, MoreHorizontal
 import { ChartBuilder } from '../app/builder'
 import { type ChartData, runChart, useChartData } from '../app/chart'
 import { DashGrid, below, settle } from '../app/dashgrid'
-import { publishAll, publishSoon } from '../app/publish'
-import { go, reload as reloadData, saved, toast, useApp } from '../app/store'
+import { publishSoon } from '../app/publish'
+import { go, reload as reloadData, saved, set, toast, useApp } from '../app/store'
 import { check } from '../lib/calc'
 import { BUILTIN_CALCS, type ChartSpec, type Dashboard, type Tile, TEMPLATES, newChart, newTileId, parseDashboard, reid } from '../lib/dashboard'
 import { monthLabel, today } from '../lib/finance'
@@ -82,6 +82,7 @@ export function Dashboards() {
   const [viz, setViz] = useState<VizSummary[]>([])
   const [open, setOpen] = useState<string | null>(lastOpen)
   const [creating, setCreating] = useState(false)
+  const opened = useApp((s) => s.opened)
   const reload = async (select?: string | null) => {
     const [list, published] = await Promise.all([api.getDocs<unknown>('dashboard').then((l) => l.filter((d) => parseDashboard(d.body))), api.vizList()])
     setDocs(list)
@@ -141,7 +142,7 @@ export function Dashboards() {
           </Empty>
         </Page>
       )}
-      {creating && <NewDashboard close={() => setCreating(false)} created={(id) => (setCreating(false), void reload(id))} />}
+      {(creating || opened) && <NewDashboard opened={opened} close={() => (setCreating(false), set({ opened: null }))} created={(id) => (setCreating(false), set({ opened: null }), void reload(id))} />}
     </>
   )
 }
@@ -155,7 +156,6 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
   const [dialog, setDialog] = useState<'rename' | 'filters' | 'template' | 'delete' | null>(null)
   /** "Open in Simple Viz": the converted dashboard and what didn't carry over, shown before it's made. */
   const [toViz, setToViz] = useState<{ body: string; report: string[] } | null>(null)
-  const [publishing, setPublishing] = useState<Tile | null>(null)
   const [published, setPublished] = useState<Set<string>>(new Set())
   const outputs = () => api.visualOutputs().then((o) => setPublished(new Set(o.filter((x) => x.key.startsWith(`${doc.id}/`)).map((x) => x.key.slice(doc.id.length + 1)))), () => {})
   useEffect(() => void outputs(), [doc.id])
@@ -166,30 +166,11 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
     setD(next)
     api.saveDoc<unknown>({ id: doc.id, kind: 'dashboard', name, body: next }).then((x) => (onChange(x), publishSoon()), (e) => toast(errorMessage(e), 'error'))
   }
-  const addVisual = async () => {
-    try {
-      const l = await api.visualAdd()
-      if (l) addTile({ w: 6, h: 5, visual: { id: l.id, title: l.visual.title } })
-    } catch (e) {
-      toast(errorMessage(e), 'error')
-    }
-  }
-  const togglePublish = async (t: Tile) => {
-    if (!published.has(t.id)) return setPublishing(t)
+  // .svisual files are being retired (live dashboards replace them): a chart already published keeps its file up
+  // to date until it's stopped, but no new one is published.
+  const stopPublishing = async (t: Tile) => {
     await api.visualUnpublish(`${doc.id}/${t.id}`).then(() => toast('No longer published. The file stays where it is.'), (e) => toast(errorMessage(e), 'error'))
     void outputs()
-  }
-  const publish = async (t: Tile) => {
-    setPublishing(null)
-    try {
-      const file = await api.visualPublish(`${doc.id}/${t.id}`, t.chart?.title || doc.name)
-      if (!file) return
-      await publishAll()
-      void outputs()
-      toast(`Published to ${file}. In Simple Viz, choose Add from Simple Budget and pick this file.`, 'success')
-    } catch (e) {
-      toast(errorMessage(e), 'error')
-    }
   }
   const addTile = (t: Omit<Tile, 'id' | 'x' | 'y'>) => save({ ...d, tiles: settle([...d.tiles, { ...t, id: newTileId(), x: 0, y: below(d.tiles) }]) })
 
@@ -242,9 +223,6 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       </Btn>
       <Btn onClick={() => setNote({ text: '' })}>
         <StickyNote className="size-4" /> Note
-      </Btn>
-      <Btn onClick={() => void addVisual()} title="Show a chart Simple Viz published (.svisual file)">
-        <FileUp className="size-4" /> From Simple Viz
       </Btn>
       <Btn variant="primary" onClick={() => setEdit(false)}>
         <Check className="size-4" /> Done
@@ -308,30 +286,8 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
         </Empty>
       ) : (
         <div ref={grid}>
-          <DashGrid d={d} data={data} edit={edit} onChange={save} onEdit={(t) => (t.chart ? setChart({ tile: t, spec: t.chart }) : setNote({ tile: t, text: t.text ?? '' }))} onExport={exportData} publish={{ on: published, toggle: (t) => void togglePublish(t) }} />
+          <DashGrid d={d} data={data} edit={edit} onChange={save} onEdit={(t) => (t.chart ? setChart({ tile: t, spec: t.chart }) : setNote({ tile: t, text: t.text ?? '' }))} onExport={exportData} publish={{ on: published, stop: (t) => void stopPublishing(t) }} />
         </div>
-      )}
-      {publishing && (
-        <Modal
-          open
-          onOpenChange={(o) => !o && setPublishing(null)}
-          title="Publish this chart for Simple Viz?"
-          width={480}
-          footer={
-            <>
-              <Btn onClick={() => setPublishing(null)}>Cancel</Btn>
-              <Btn variant="primary" onClick={() => void publish(publishing)}>
-                Choose where to save…
-              </Btn>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-2 text-[13px] leading-relaxed text-text-2">
-            <p>Simple Budget writes the numbers this chart shows to a file you choose, and writes it again whenever your data changes, so Simple Viz can show the chart and keep it up to date.</p>
-            <p className="font-medium text-text">The file isn’t encrypted. Anyone who can open it can read these numbers, so keep it out of shared or synced folders you don’t trust.</p>
-            <p>To stop, choose Stop publishing in this chart’s menu. The file stays where it is until you delete it.</p>
-          </div>
-        </Modal>
       )}
       {chart && data && (
         <ChartBuilder
@@ -510,7 +466,7 @@ export function parseDashboardFile(text: string): { name: string; dashboard: Das
   return { name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 100) : 'Imported dashboard', dashboard, calcs }
 }
 
-function NewDashboard({ close, created }: { close: () => void; created: (id: string) => void }) {
+function NewDashboard({ close, created, opened }: { close: () => void; created: (id: string) => void; opened?: { name: string; text: string } | null }) {
   const [name, setName] = useState('')
   const [from, setFrom] = useState<string>('blank')
   const [mine, setMine] = useState<DashDoc[]>([])
@@ -518,8 +474,21 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
   /** A Simple Viz dashboard (.simpleviz): kept as it is, shown by the shared runtime. */
   const [viz, setViz] = useState<{ name: string; text: string; dashboards: number } | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const loadViz = async (text: string) => {
+    try {
+      const { parsePackage } = await import('simple-viz-to-budget-core/package/index')
+      const { pkg } = parsePackage(text)
+      setViz({ name: pkg.name, text, dashboards: pkg.dashboards.length })
+      setFrom('viz')
+      setName(pkg.name)
+    } catch (err) {
+      toast(errorMessage(err), 'error')
+    }
+  }
   useEffect(() => {
     void api.getDocs<unknown>('dashboard_template').then((l) => setMine(l.filter((t) => parseDashboard(t.body))))
+    if (opened) void loadViz(opened.text)
+    // Once, for the file it opened with.
   }, [])
   const create = async () => {
     try {
@@ -589,17 +558,7 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
               if (!f) return
               if (f.name.toLowerCase().endsWith('.simpleviz')) {
                 if (f.size > 20 * 1024 * 1024) return toast('This file is larger than 20 MB.', 'error')
-                const text = await f.text()
-                try {
-                  const { parsePackage } = await import('simple-viz-to-budget-core/package/index')
-                  const { pkg } = parsePackage(text)
-                  setViz({ name: pkg.name, text, dashboards: pkg.dashboards.length })
-                  setFrom('viz')
-                  setName(pkg.name)
-                } catch (err) {
-                  toast(errorMessage(err), 'error')
-                }
-                return
+                return loadViz(await f.text())
               }
               if (f.size > 2 * 1024 * 1024) return toast('This file is too large to be a dashboard.', 'error')
               const r = parseDashboardFile(await f.text())

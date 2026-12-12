@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Copy, Download, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { COLS, type Dashboard, type Tile, newTileId } from '../lib/dashboard'
 import { IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, cx } from '../ui'
-import { type ChartData, ChartView, VisualView } from './chart'
+import { type ChartData, ChartView, VisualView, showLiveHint } from './chart'
 
 export const ROW = 64
 const GAP = 12
@@ -44,7 +44,8 @@ export function DashGrid({ d, data, edit, onChange, onEdit, onExport, publish }:
   onEdit: (t: Tile) => void
   onExport?: (t: Tile, format: 'csv' | 'xlsx' | 'json') => void
   /** Charts published for Simple Viz (tile ids), and starting or stopping it. */
-  publish?: { on: Set<string>; toggle: (t: Tile) => void }
+  /** Tiles still published to a .svisual file (retired: they can only be stopped). */
+  publish?: { on: Set<string>; stop: (t: Tile) => void }
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -143,10 +144,11 @@ export function DashGrid({ d, data, edit, onChange, onEdit, onExport, publish }:
                       <MenuItem onSelect={() => onExport(t0, 'csv')}>Data as CSV</MenuItem>
                       <MenuItem onSelect={() => onExport(t0, 'xlsx')}>Data as Excel</MenuItem>
                       <MenuItem onSelect={() => onExport(t0, 'json')}>Data as JSON</MenuItem>
-                      {publish && (
+                      {publish?.on.has(t0.id) && (
                         <>
                           <MenuSep />
-                          <MenuItem onSelect={() => publish.toggle(t0)}>{publish.on.has(t0.id) ? 'Stop publishing for Simple Viz' : 'Publish for Simple Viz…'}</MenuItem>
+                          <MenuItem onSelect={() => publish.stop(t0)}>Stop publishing for Simple Viz</MenuItem>
+                          <MenuItem onSelect={showLiveHint}>Replace with a live dashboard…</MenuItem>
                         </>
                       )}
                     </MenuContent>

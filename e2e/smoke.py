@@ -4,7 +4,7 @@ from wd import Session, ENTER, ESCAPE
 from suite_client import Link, hello
 
 import datetime
-import re, json, os
+import re, json, os, subprocess
 app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
 suite_dir = os.path.join(os.path.dirname(shots), "suite")  # SIMPLE_SUITE_DIR in run.sh
 s = Session(app, shots)
@@ -152,24 +152,35 @@ try:
     assert os.path.exists(os.path.join(saved, "Spending mix.xlsx"))
     no_error_toast("dashboard-export")
 
-    # Simple Viz, both ways: publish a tile to a .svisual file, and show a file Simple Viz published.
+    # Charts shared through .svisual files are retired (docs/SIMPLE_VISUAL_FORMAT.md): nothing offers a new one, and
+    # links made before keep working. They're made here as the old buttons did, through the same commands.
+    def inv(cmd, args):
+        r = s.js_async("const done = arguments[arguments.length - 1]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((r) => done({ok: r}), (e) => done({err: String(e && e.message || e)}))", cmd, args)
+        assert "ok" in r, (cmd, r)
+        return r["ok"]
+    spending_mix = lambda d: next((t for t in d["body"]["tiles"] if (t.get("chart") or {}).get("title") == "Spending mix"), None)
+    doc = next(d for d in inv("get_docs", {"kind": "dashboard"}) if spending_mix(d))
+    assert inv("visual_publish", {"key": f"{doc['id']}/{spending_mix(doc)['id']}", "name": "Spending mix"}) == "Spending mix.svisual"
+    linked = inv("visual_add", {"id": None})
+    bottom = max(t["y"] + t["h"] for t in doc["body"]["tiles"])
+    tile = {"id": "svisual-e2e", "x": 0, "y": bottom, "w": 6, "h": 5, "visual": {"id": linked["id"], "title": linked["visual"]["title"]}}
+    inv("save_doc", {"doc": {"id": doc["id"], "kind": "dashboard", "name": doc["name"], "body": dict(doc["body"], tiles=doc["body"]["tiles"] + [tile])}})
+    s.click("//nav//button[contains(.,'Overview')]")
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    s.wait("//section[@aria-label='Revenue by month']//canvas")
+    s.click("//section[@aria-label='Revenue by month']//button[.='Replace with a live dashboard']")
+    s.wait("//*[@role='dialog' and contains(.,'Publish to Simple Budget')]")
+    s.click("//*[@role='dialog']//button[.='OK']")
     s.js("document.querySelector(\"section[aria-label='Spending mix'] button[aria-label^='Export data']\").focus()")
     s.keys(ENTER)
-    s.wait("//*[@role='menuitem' and .='Publish for Simple Viz…']")
-    s.keys("\ue015", "\ue015", "\ue015", ENTER)  # down past CSV, Excel, JSON
-    s.click("//button[.='Choose where to save…']")
-    s.wait("//*[contains(.,'Published to Spending mix.svisual')]")
-    with open(os.path.join(saved, "Spending mix.svisual"), encoding="utf-8") as f:
-        v = json.load(f)
-    assert v["format"] == "simple-visual" and v["title"] == "Spending mix" and v["chart"] == "donut", v
-    assert v["columns"][-1]["format"] == "currency" and v["rows"], v
-    if os.name == "posix":
-        assert os.stat(os.path.join(saved, "Spending mix.svisual")).st_mode & 0o777 == 0o600
+    s.wait("//*[@role='menuitem' and .='Stop publishing for Simple Viz']")
+    assert not s.els("//*[@role='menuitem' and contains(.,'Publish for Simple Viz')]"), "a new .svisual publish is offered"
+    s.keys("\ue00c")  # Escape
     s.click("//button[contains(.,'Edit')]")
-    s.click("//button[contains(.,'From Simple Viz')]")
+    s.wait("//button[contains(.,'Done')]")
+    assert not s.els("//button[contains(.,'From Simple Viz')]"), "a new .svisual link is offered"
     s.click("//button[contains(.,'Done')]")
-    s.wait("//section[@aria-label='Revenue by month']//canvas")
-    s.wait("//section[@aria-label='Revenue by month']//span[starts-with(.,'From Simple Viz')]")
+    s.shot("04c-svisual-retired")
     no_error_toast("simple-viz")
 
     # Reports: a report with full-length tables as PDF, and every transaction as CSV.
@@ -458,6 +469,30 @@ try:
     assert '"format": "simple-viz-dashboard"' in text and "Emergency fund" not in text and token not in text
     pub.close()
     no_error_toast("viz dashboard history")
+    # Opening that file (a double-click) while Simple Budget runs: a second start hands it to this one (one app at a
+    # time) and exits; this one shows it in New dashboard, checked, and adds it only on Create. Started as the desktop
+    # would, with this app's environment (its private session bus).
+    sb_home = os.path.join(os.path.dirname(shots), "home", "sb")
+    def app_env():
+        for p in os.listdir("/proc"):
+            try:
+                if open(f"/proc/{p}/comm").read().strip() != "simple-budget":
+                    continue
+                env = dict(x.split("=", 1) for x in open(f"/proc/{p}/environ").read().split("\0") if "=" in x)
+            except OSError:
+                continue
+            if env.get("SIMPLE_BUDGET_HOME") == sb_home:
+                return env
+        raise SystemExit("the app's process isn't there")
+    second = subprocess.run([app, os.path.join(saved, files[0])], env=app_env(), timeout=60)
+    assert second.returncode == 0, second.returncode
+    s.wait("//*[@role='dialog']//*[@role='radio' and @aria-checked='true' and contains(.,'Spending from Viz')]")
+    s.shot("05d-opened-simpleviz")
+    s.click("//*[@role='dialog']//button[.='Create']")
+    s.wait("//h1[.='Spending from Viz']")
+    copies = s.js("return [...document.querySelectorAll('select[aria-label=Dashboard] option')].filter(o => o.text === 'Spending from Viz').length")
+    assert copies == 2, copies
+    no_error_toast("opened simpleviz")
     # Open in Simple Viz: the Overview dashboard as a Simple Viz copy, opened in (a stand-in for) Simple Viz with one
     # argument; the copy is drawn by this app's engine, every chart without an error (each formula ran in DuckDB).
     s.click("//nav//button[contains(.,'Overview')]")
@@ -539,6 +574,18 @@ try:
     s.click("//button[@type='submit']")
     s.wait("//h1[.='Overview']", 60)
     no_error_toast("unlock")
+    # The chart published before .svisual was retired is written again with the data unlocked.
+    published = os.path.join(saved, "Spending mix.svisual")
+    for _ in range(60):
+        if os.path.exists(published):
+            break
+        time.sleep(0.25)
+    with open(published, encoding="utf-8") as f:
+        v = json.load(f)
+    assert v["format"] == "simple-visual" and v["title"] == "Spending mix" and v["chart"] == "donut", v
+    assert v["columns"][-1]["format"] == "currency" and v["rows"], v
+    if os.name == "posix":
+        assert os.stat(published).st_mode & 0o777 == 0o600
 
     # Recovery code also unlocks.
     s.click("//button[@aria-label='Lock']")

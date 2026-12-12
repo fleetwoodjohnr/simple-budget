@@ -22,8 +22,10 @@ Plaid keys (the free Trial or Sandbox plan), so there's no subscription and no S
 * **Dashboards and reports.** An Overview dashboard with a global date range and comparisons, a chart
   builder (19 chart types, calculated fields, filters, comparison periods), 9 templates, and export
   to PNG, PDF, CSV, Excel and JSON.
-* **Simple Viz, both ways.** Show a chart from Simple Viz on a dashboard, or publish a tile for
-  Simple Viz; both follow the other app's changes ([docs/SIMPLE_VISUAL_FORMAT.md](docs/SIMPLE_VISUAL_FORMAT.md)).
+* **Simple Viz, live.** Simple Viz can read your budget after you allow it, and dashboards you
+  publish from it show here, drawn by Simple Budget with your data as it changes, also with Simple
+  Viz closed or uninstalled. **Open in Simple Viz** takes one of your own dashboards there to change
+  ([docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)).
 * **Planning.** Recurring bills and subscriptions (with price changes), a cash-flow forecast with
   what-if scenarios and shortfall warnings, savings goals, a debt payoff planner (snowball,
   avalanche, custom), net worth and investments, with live stock prices if you add your own free

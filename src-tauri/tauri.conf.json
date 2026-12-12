@@ -65,8 +65,21 @@
       "icons/icon.ico"
     ],
     "copyright": "Simple Budget contributors",
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": { "files": { "/usr/share/mime/packages/simple-budget.xml": "linux/simple-budget-mime.xml" } },
+      "rpm": { "files": { "/usr/share/mime/packages/simple-budget.xml": "linux/simple-budget-mime.xml" } }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["simpleviz"],
+        "name": "Simple Viz dashboard",
+        "description": "A dashboard's design from Simple Viz or Simple Budget (no data)",
+        "mimeType": "application/vnd.simple-viz.dashboard+json",
+        "role": "Viewer"
+      }
+    ]
   },
   "plugins": {},
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

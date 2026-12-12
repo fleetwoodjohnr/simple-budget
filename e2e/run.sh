@@ -38,6 +38,9 @@ status=0
 x11=; [ -z "${E2E_X11_SHOTS:-}" ] || x11=":$(cat "$fix/display")"
 E2E_X11_SHOTS=$x11 python3 "$script" "$app" "$fix/shots" "$fix/saved" || status=$?
 if [ "$status" -ne 0 ]; then
+  # Which side went away when a session drops: the app, the web process or the WebDriver.
+  echo "--- processes still running ---"
+  ps -o pid,stat,etime,comm -g "$driver" 2>/dev/null || true
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true
 fi

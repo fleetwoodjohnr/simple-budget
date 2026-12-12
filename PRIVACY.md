@@ -16,7 +16,12 @@ Your financial data stays in an encrypted database on your computer ([SECURITY.m
 Apps you pair on this computer, like Simple Viz, can read your budget's tables through the Simple Suite
 link while Simple Budget is open and unlocked (Settings → Connected apps; [docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)).
 That connection never leaves your computer, and those apps never get your bank sign-ins, Plaid keys or
-password.
+password. Simple Viz keeps what it reads in memory only, never in its files.
+
+Dashboards published from Simple Viz are kept in your encrypted database and drawn inside Simple
+Budget, by an engine that can't reach files or the network and that ends when Simple Budget locks. A
+`.simpleviz` file (Save as a .simpleviz file) holds a dashboard's design only: no transactions, balances
+or other rows, and no keys or tokens.
 
 That's all. The fonts are bundled and nothing loads from the web inside the app window. The demo
 profile never connects to Plaid.
@@ -35,9 +40,9 @@ Data already downloaded stays in your database until you delete it or the profil
 ## Your control
 
 * **Export** any list or report to CSV, Excel, JSON, PNG or PDF, or make a full encrypted backup.
-* **Publish** a dashboard tile for Simple Viz, and Simple Budget keeps its numbers in a `.svisual`
-  file where you choose. That file isn't encrypted; Stop publishing to stop updating it, and delete
-  it like any file.
+* A dashboard tile **published** for Simple Viz before 0.4.0 keeps its numbers up to date in a
+  `.svisual` file where you chose. That file isn't encrypted; Stop publishing to stop updating it, and
+  delete it like any file. No new one can be published (the live link replaces it).
 * **Delete** a transaction, an account, a bank connection, or a whole profile (Settings → Profiles),
   which removes its database, its backups folder and its keychain entries. Backups you saved
   elsewhere and exported files are yours to delete.
