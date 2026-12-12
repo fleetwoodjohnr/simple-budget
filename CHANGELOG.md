@@ -2,6 +2,10 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+* No Flatpak package any more: use the AppImage, `.deb`, `.rpm` or Arch package on Linux.
+
 ## 0.2.0 (2026-12-11)
 
 * **Charts shared with Simple Viz, both ways.** Edit a dashboard and choose **From Simple Viz** to show

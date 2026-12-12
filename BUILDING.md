@@ -44,7 +44,7 @@ every platform and doesn't depend on the system's OpenSSL. Two things follow:
 
 | System | Architecture | Release files | Built on | Checked so far |
 |---|---|---|---|---|
-| Linux | x86_64 | AppImage, deb, rpm, Arch package, Flatpak | `ubuntu-22.04` (deb/rpm/AppImage), Arch and Flatpak containers | Tests and end-to-end test on Fedora and in CI (Ubuntu 22.04); the released program checked against the live update feed |
+| Linux | x86_64 | AppImage, deb, rpm, Arch package | `ubuntu-22.04` (deb/rpm/AppImage), an Arch container | Tests and end-to-end test on Fedora and in CI (Ubuntu 22.04); the released program checked against the live update feed |
 | Linux | ARM64 | AppImage, deb, rpm | `ubuntu-22.04-arm` | Built and tested in CI; not run by a person yet |
 | Windows 10/11 | x64 | NSIS installer; MSI (stable releases only) | `windows-2022` | Built and tested in CI; not run by a person yet |
 | Windows 11 | ARM64 | NSIS installer | `windows-11-arm` | Built and tested in CI; not run by a person yet |
@@ -106,7 +106,7 @@ Until `src-tauri/updater.pub` and both secrets exist, a release tag fails at
 
 1. builds every platform in the table, with tests first, and refuses a build that contains
    end-to-end test hooks;
-2. builds the Arch package from the deb and the Flatpak;
+2. builds the Arch package from the deb;
 3. checks every update signature (`scripts/release-manifest.mjs`), writes the update feeds
    `latest.json` (stable only) and `beta.json`, and `SHA256SUMS`, signed as `SHA256SUMS.minisig`;
 4. adds CycloneDX SBOMs and a GitHub build provenance attestation;

@@ -112,7 +112,7 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
   only installed after you confirm it, and only if its signature matches the project's minisign key
   built into the app and the signed version matches. Older versions are never installed.
 * Before installing, the app closes the database and makes an encrypted copy of it.
-* Copies installed with a package manager (deb, rpm, Arch, Flatpak) don't update themselves.
+* Copies installed with a package manager (deb, rpm, Arch) don't update themselves.
 * Releases are built on GitHub Actions with every action pinned to a commit. Each release has a
   `SHA256SUMS` file signed with the same minisign key, CycloneDX SBOMs for the npm and Rust
   dependencies, and a GitHub build provenance attestation.

@@ -38,9 +38,6 @@ pub fn updates(state: &AppState) -> Updates {
 /// Only installers the updater can replace in place, without asking for an admin password through
 /// a helper: AppImage, the Windows installers and the macOS app.
 fn cannot_install() -> Option<&'static str> {
-    if std::env::var_os("FLATPAK_ID").is_some() {
-        return Some("Flatpak keeps this app up to date. Use your software center’s updates.");
-    }
     match tauri::utils::platform::bundle_type() {
         Some(BundleType::AppImage | BundleType::Nsis | BundleType::Msi | BundleType::App) => None,
         Some(BundleType::Deb | BundleType::Rpm) => {

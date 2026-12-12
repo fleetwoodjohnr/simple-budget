@@ -9,7 +9,7 @@ crates/presence  Touch ID / Windows Hello presence check (the only unsafe code, 
 src-tauri        thin Tauri app: IPC commands, app state, updater, window
 src              React UI: pages, the chart builder, and the TypeScript finance engine
 e2e              end-to-end tests that drive the real app (tauri-driver, Xvfb)
-packaging        Arch PKGBUILD and Flatpak manifest
+packaging        Arch PKGBUILD
 scripts          release helpers (version check, update feeds, update rehearsal)
 ```
 
@@ -99,5 +99,4 @@ scripts          release helpers (version check, update feeds, update rehearsal)
   copy the database, and restart.
 * `.github/workflows/ci.yml` runs formatting, Clippy, tests, audits, the end-to-end test and the update
   rehearsal. `release.yml` builds Linux (AppImage, deb, rpm; x86_64 and ARM64), Windows (NSIS and MSI
-  on x64, NSIS on ARM64) and a universal macOS app, then the Arch package and the Flatpak, and
-  publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).
+  on x64, NSIS on ARM64) and a universal macOS app, then the Arch package, and publishes them with signed checksums, SBOMs and provenance. See [BUILDING.md](BUILDING.md).

@@ -2,7 +2,7 @@
 // update feeds (beta.json always, latest.json for stable tags) and SHA256SUMS.
 //   RELEASE_TAG=v1.2.3 GITHUB_REPOSITORY=owner/repo node scripts/release-manifest.mjs <artifacts dir>
 // The artifacts dir holds one folder per build: linux-x86_64, linux-aarch64, windows-x86_64,
-// windows-aarch64, darwin-universal, plus any extra packages (Arch, Flatpak), which are only checksummed.
+// windows-aarch64, darwin-universal, plus the Arch package, which is only checksummed.
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { readFile, readdir, writeFile, rename } from 'node:fs/promises'
 import path from 'node:path'
@@ -35,7 +35,7 @@ async function files(dir) {
 
 // Self-updating installers (signed, in the feed) and packages that are only checksummed.
 const UPDATER = [['.app.tar.gz', 'app'], ['.AppImage', 'appimage'], ['-setup.exe', 'nsis'], ['.msi', 'msi']]
-const PLAIN = ['.deb', '.rpm', '.dmg', '.zip', '.flatpak', '.pkg.tar.zst']
+const PLAIN = ['.deb', '.rpm', '.dmg', '.zip', '.pkg.tar.zst']
 
 export async function manifest(root, tag, repository, pubkey) {
   if (!/^v\d+\.\d+\.\d+(-beta\.\d+)?$/.test(tag)) throw new Error('Expected a vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-beta.N tag')

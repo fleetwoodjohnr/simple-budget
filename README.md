@@ -54,7 +54,6 @@ Download from the [releases page](https://github.com/fleetwoodjohnr/simple-budge
 | Debian, Ubuntu | `.deb` | No: use the new `.deb` |
 | Fedora, openSUSE | `.rpm` | No: use the new `.rpm` |
 | Arch Linux | `.pkg.tar.zst` (and its `PKGBUILD`) | No: pacman |
-| Flatpak | `.flatpak` | No: Flatpak |
 
 The installers aren't signed with an OS code-signing certificate:
 
@@ -103,7 +102,7 @@ Version 0.2.0. What has and hasn't been checked:
   * live Finnhub prices (tested against recorded replies);
   * Plaid Production on the Trial plan, and specific banks;
   * Touch ID and Windows Hello on real hardware (built and type-checked only);
-  * installing and running the Windows, macOS, ARM and Flatpak builds on real machines (they're built
+  * installing and running the Windows, macOS and ARM builds on real machines (they're built
     and their tests pass in CI, but nobody has run them yet);
   * updating an installed copy on Windows or macOS (the rehearsal covers the Linux AppImage path);
   * locking when the screen locks without the computer sleeping (sleep is detected; a plain screen
