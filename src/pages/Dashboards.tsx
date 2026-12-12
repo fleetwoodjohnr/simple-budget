@@ -1,8 +1,10 @@
 // Dashboards: any number of them, each a grid of charts and notes stored as a document. Overview is
 // the dashboard with id "overview", made from the Personal financial overview template the first time
-// it's opened, and edited like any other.
+// it's opened, and edited like any other. Dashboards published from Simple Viz are listed with them and shown by
+// src/viz (loaded only when one is opened).
 
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
 import { AlertCircle, ArrowRight, Check, FileUp, LayoutDashboard, MoreHorizontal, Pencil, Plus, StickyNote, X } from 'lucide-react'
 import { ChartBuilder } from '../app/builder'
 import { type ChartData, runChart, useChartData } from '../app/chart'
@@ -16,7 +18,7 @@ import { api, errorMessage } from '../lib/ipc'
 import { COMPARES, type CalcDef, PRESETS, type Range } from '../lib/query'
 import { fileName, paint, pdfBytes, pngBytes, toTable } from '../lib/snapshot'
 import { SOURCES, source } from '../lib/sources'
-import type { Doc } from '../lib/types'
+import type { Doc, VizSummary } from '../lib/types'
 import { Btn, Field, IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Modal, cx, inputCls } from '../ui'
 import { Empty, Page } from '../ui/page'
 
@@ -35,9 +37,15 @@ async function loadOverview(): Promise<DashDoc> {
 export function Overview() {
   const version = useApp((s) => s.data?.version)
   const [doc, setDoc] = useState<DashDoc | null>(null)
+  /** A Simple Viz dashboard published as the home page: shown instead. */
+  const [home, setHome] = useState<VizSummary | null | undefined>(undefined)
   const [review, setReview] = useState(0)
   useEffect(() => {
+    const homes = () => api.vizList().then((l) => setHome(l.find((v) => v.home) ?? null), () => setHome(null))
+    void homes()
     void loadOverview().then(setDoc, (e) => toast(errorMessage(e), 'error'))
+    const off = listen('viz:changed', () => void homes())
+    return () => void off.then((f) => f())
   }, [])
   useEffect(() => {
     void api.getTransactions({ limit: 1, review: 'any' }).then((p) => setReview(p.total))
@@ -52,28 +60,47 @@ export function Overview() {
         <ArrowRight className="size-4 text-text-3" />
       </button>
     ) : null
+  if (home === undefined) return <Page title="Overview">{null}</Page>
+  if (home)
+    return (
+      <Suspense fallback={<Page title={home.name}>{banner}</Page>}>
+        <VizDashboard key={home.id} summary={home} banner={banner} onChanged={() => void api.vizList().then((l) => setHome(l.find((v) => v.home) ?? null))} />
+      </Suspense>
+    )
   return doc ? <Board key={doc.id} doc={doc} banner={banner} subtitle={monthLabel(today(), true)} onChange={setDoc} onReset={async () => (await api.deleteDoc(OVERVIEW), setDoc(await loadOverview()))} /> : <Page title="Overview">{banner}</Page>
 }
 
 /** Remembers which dashboard was open while the app runs. */
 let lastOpen: string | null = null
 
+const VizDashboard = lazy(() => import('../viz/DashboardView'))
+/** Viz dashboards' ids in the picker, apart from native ones. */
+const VIZ = 'viz:'
+
 export function Dashboards() {
   const [docs, setDocs] = useState<DashDoc[] | null>(null)
+  const [viz, setViz] = useState<VizSummary[]>([])
   const [open, setOpen] = useState<string | null>(lastOpen)
   const [creating, setCreating] = useState(false)
-  const reload = async (select?: string) => {
-    const list = (await api.getDocs<unknown>('dashboard')).filter((d) => parseDashboard(d.body))
+  const reload = async (select?: string | null) => {
+    const [list, published] = await Promise.all([api.getDocs<unknown>('dashboard').then((l) => l.filter((d) => parseDashboard(d.body))), api.vizList()])
     setDocs(list)
-    const pick = select ?? (list.some((d) => d.id === open) ? open : (list.find((d) => d.id !== OVERVIEW) ?? list[0])?.id ?? null)
+    setViz(published)
+    const ids = [...list.map((d) => d.id), ...published.map((v) => VIZ + v.id)]
+    const want = select === undefined ? open : select
+    const pick = want && ids.includes(want) ? want : ((list.find((d) => d.id !== OVERVIEW) ?? list[0])?.id ?? ids[0] ?? null)
     setOpen(pick)
     lastOpen = pick
   }
   useEffect(() => {
     void reload().catch((e) => toast(errorMessage(e), 'error'))
+    // Published, changed or deleted from Simple Viz while this page is open.
+    const off = listen('viz:changed', () => void reload().catch(() => {}))
+    return () => void off.then((f) => f())
   }, [])
   if (!docs) return <Page title="Dashboards">{null}</Page>
   const doc = docs.find((d) => d.id === open)
+  const shown = open?.startsWith(VIZ) ? viz.find((v) => VIZ + v.id === open) : undefined
   const picker = (
     <div className="flex items-center gap-1">
       <div className="w-[200px]">
@@ -83,6 +110,15 @@ export function Dashboards() {
               {d.name}
             </option>
           ))}
+          {viz.length > 0 && (
+            <optgroup label="From Simple Viz">
+              {viz.map((v) => (
+                <option key={v.id} value={VIZ + v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
       <IconBtn label="New dashboard" onClick={() => setCreating(true)}>
@@ -92,7 +128,11 @@ export function Dashboards() {
   )
   return (
     <>
-      {doc ? (
+      {shown ? (
+        <Suspense fallback={<Page title={shown.name}>{null}</Page>}>
+          <VizDashboard key={shown.id} summary={shown} picker={picker} onChanged={(id) => void reload(id === null ? null : VIZ + id)} />
+        </Suspense>
+      ) : doc ? (
         <Board key={doc.id} doc={doc} picker={picker} onNew={() => setCreating(true)} onChange={(d) => setDocs(docs.map((x) => (x.id === d.id ? d : x)))} onListChange={reload} />
       ) : (
         <Page title="Dashboards">
@@ -113,6 +153,8 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
   const [chart, setChart] = useState<{ tile?: Tile; spec: ChartSpec } | null>(null)
   const [note, setNote] = useState<{ tile?: Tile; text: string } | null>(null)
   const [dialog, setDialog] = useState<'rename' | 'filters' | 'template' | 'delete' | null>(null)
+  /** "Open in Simple Viz": the converted dashboard and what didn't carry over, shown before it's made. */
+  const [toViz, setToViz] = useState<{ body: string; report: string[] } | null>(null)
   const [publishing, setPublishing] = useState<Tile | null>(null)
   const [published, setPublished] = useState<Set<string>>(new Set())
   const outputs = () => api.visualOutputs().then((o) => setPublished(new Set(o.filter((x) => x.key.startsWith(`${doc.id}/`)).map((x) => x.key.slice(doc.id.length + 1)))), () => {})
@@ -164,6 +206,23 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
     const body = { format: FILE_FORMAT, version: 1, name: doc.name, dashboard: d, calcs }
     try {
       if (await api.saveExport(fileName(doc.name, 'json'), new TextEncoder().encode(JSON.stringify(body, null, 2)))) saved('Dashboard file saved')
+    } catch (e) {
+      toast(errorMessage(e), 'error')
+    }
+  }
+  const openInViz = async () => {
+    if (!data) return
+    const { nativeToPackage } = await import('../viz/convert')
+    const { pkg, report } = nativeToPackage(doc.name, d, data.calcs, (await api.appInfo()).version)
+    setToViz({ body: JSON.stringify(pkg), report })
+  }
+  const makeViz = async () => {
+    try {
+      const r = await api.vizSave(toViz!.body, null)
+      if ('conflict' in r) throw new Error('This dashboard couldn’t be copied. Try again.')
+      setToViz(null)
+      await onListChange?.(`viz:${r.saved.id}`)
+      await api.vizEdit(r.saved.id).then(() => toast('Opening it in Simple Viz…'), (e) => toast(`${errorMessage(e)} The copy is under Dashboards → From Simple Viz.`, 'error'))
     } catch (e) {
       toast(errorMessage(e), 'error')
     }
@@ -227,6 +286,7 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
           <MenuItem onSelect={() => void exportImage('png')}>Save as image (PNG)</MenuItem>
           <MenuItem onSelect={() => void exportImage('pdf')}>Save as PDF</MenuItem>
           <MenuItem onSelect={() => void exportFile()}>Export dashboard file</MenuItem>
+          <MenuItem onSelect={() => void openInViz()}>Open in Simple Viz…</MenuItem>
           <MenuSep />
           {onNew && <MenuItem onSelect={onNew}>New dashboard…</MenuItem>}
           {onListChange && <MenuItem onSelect={() => setDialog('rename')}>Rename…</MenuItem>}
@@ -293,6 +353,36 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       )}
       {dialog === 'filters' && data && <FiltersDialog d={d} data={data} close={() => setDialog(null)} save={(f) => (save({ ...d, ...f }), setDialog(null))} />}
       {dialog === 'rename' && <NameDialog title="Rename dashboard" initial={doc.name} close={() => setDialog(null)} done={(name) => (save(d, name), setDialog(null), void onListChange?.(doc.id))} />}
+      {toViz && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setToViz(null)}
+          title="Open in Simple Viz"
+          description="Makes a Simple Viz copy of this dashboard, listed under Dashboards → From Simple Viz, and opens it in Simple Viz to change. This dashboard stays as it is."
+          width={520}
+          footer={
+            <>
+              <Btn onClick={() => setToViz(null)}>Cancel</Btn>
+              <Btn variant="primary" onClick={() => void makeViz()}>
+                Make the copy and open it
+              </Btn>
+            </>
+          }
+        >
+          {toViz.report.length ? (
+            <>
+              <p className="mb-2 text-[13px]">Not everything has an equivalent in Simple Viz:</p>
+              <ul aria-label="Not carried over" className="max-h-[40vh] list-disc space-y-1 overflow-y-auto pl-5 text-[12.5px] text-text-2">
+                {toViz.report.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-[13px] text-text-2">Every chart, calculated field and note carries over.</p>
+          )}
+        </Modal>
+      )}
       {dialog === 'template' && (
         <NameDialog
           title="Save as template"
@@ -425,12 +515,20 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
   const [from, setFrom] = useState<string>('blank')
   const [mine, setMine] = useState<DashDoc[]>([])
   const [imported, setImported] = useState<{ name: string; dashboard: Dashboard; calcs: CalcDef[] } | null>(null)
+  /** A Simple Viz dashboard (.simpleviz): kept as it is, shown by the shared runtime. */
+  const [viz, setViz] = useState<{ name: string; text: string; dashboards: number } | null>(null)
   const file = useRef<HTMLInputElement>(null)
   useEffect(() => {
     void api.getDocs<unknown>('dashboard_template').then((l) => setMine(l.filter((t) => parseDashboard(t.body))))
   }, [])
   const create = async () => {
     try {
+      if (viz && from === 'viz') {
+        const { importPackage } = await import('../viz/package')
+        const r = await importPackage(viz.text, name)
+        if (r.problems.length) toast(r.problems.join(' '), 'info')
+        return created(VIZ + r.id)
+      }
       let body: Dashboard
       if (imported && from === 'file') {
         // Calculated fields come along under new ids.
@@ -451,7 +549,7 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
     }
   }
   const pick = (id: string, label: string) => (setFrom(id), (!name || name === nameFor(from)) && setName(label))
-  const nameFor = (id: string) => (id === 'file' ? (imported?.name ?? '') : (TEMPLATES.find((t) => t.id === id)?.name ?? mine.find((m) => m.id === id)?.name ?? ''))
+  const nameFor = (id: string) => (id === 'viz' ? (viz?.name ?? '') : id === 'file' ? (imported?.name ?? '') : (TEMPLATES.find((t) => t.id === id)?.name ?? mine.find((m) => m.id === id)?.name ?? ''))
   const option = (id: string, label: string, about: string, remove?: () => void) => (
     <div key={id} role="radio" aria-checked={from === id} tabIndex={0} onClick={() => pick(id, label === 'Blank' ? '' : label)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(id, label === 'Blank' ? '' : label))} className={cx('flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-left', from === id ? 'border-accent bg-accent-soft' : 'border-border hover:bg-hover')}>
       <div className="min-w-0 flex-1">
@@ -475,18 +573,34 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
           {option('blank', 'Blank', 'An empty grid.')}
           {TEMPLATES.map((t) => option(t.id, t.name, t.about))}
           {mine.map((t) => option(t.id, t.name, 'Your template.', () => void api.deleteDoc(t.id).then(() => (setMine(mine.filter((m) => m.id !== t.id)), from === t.id && setFrom('blank')))))}
+          {viz && option('viz', viz.name, `A Simple Viz dashboard${viz.dashboards > 1 ? ` with ${viz.dashboards} pages` : ''}: shown live with your data.`)}
           {imported && option('file', imported.name, `From a file: ${imported.dashboard.tiles.length} tiles${imported.calcs.length ? `, ${imported.calcs.length} calculated field${imported.calcs.length === 1 ? '' : 's'}` : ''}.`)}
         </div>
         <div>
           <input
             ref={file}
             type="file"
-            accept=".json,application/json"
+            accept=".json,.simpleviz,application/json"
             className="hidden"
+            data-testid="dashboard-file"
             onChange={async (e) => {
               const f = e.target.files?.[0]
               e.target.value = ''
               if (!f) return
+              if (f.name.toLowerCase().endsWith('.simpleviz')) {
+                if (f.size > 20 * 1024 * 1024) return toast('This file is larger than 20 MB.', 'error')
+                const text = await f.text()
+                try {
+                  const { parsePackage } = await import('simple-viz-to-budget-core/package/index')
+                  const { pkg } = parsePackage(text)
+                  setViz({ name: pkg.name, text, dashboards: pkg.dashboards.length })
+                  setFrom('viz')
+                  setName(pkg.name)
+                } catch (err) {
+                  toast(errorMessage(err), 'error')
+                }
+                return
+              }
               if (f.size > 2 * 1024 * 1024) return toast('This file is too large to be a dashboard.', 'error')
               const r = parseDashboardFile(await f.text())
               if (typeof r === 'string') return toast(r, 'error')
@@ -496,7 +610,7 @@ function NewDashboard({ close, created }: { close: () => void; created: (id: str
             }}
           />
           <Btn size="sm" variant="ghost" onClick={() => file.current?.click()}>
-            <FileUp className="size-3.5" /> Import a dashboard file…
+            <FileUp className="size-3.5" /> Import a dashboard file (.json or Simple Viz .simpleviz)…
           </Btn>
         </div>
       </div>

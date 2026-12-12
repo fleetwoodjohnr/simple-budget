@@ -374,6 +374,124 @@ try:
     s.wait(apps + "//p[contains(.,'No apps are connected')]")
     no_error_toast("suite link")
 
+    # Dashboards from Simple Viz: published over the link (the `dashboards` scope), checked by this window with the
+    # shared core, then run by its own engine, live with this app's data and without Simple Viz.
+    pub = Link(suite_dir)
+    hello(pub, scopes=("read", "dashboards"))
+    s.click("//*[@role='dialog']//button[.='Allow']")
+    r = pub.recv()
+    assert r["ok"] and "dashboards" in r["result"]["scopes"], r
+
+    def package(pid, revision=1, datasets=(), tables=("transactions",)):
+        chart = lambda cid, kind, x: {"id": cid, "name": cid, "dataset": "transactions", "type": kind, "enc": {"x": x, "y": [{"field": "spending", "agg": "sum"}], "detail": [], "tooltip": []}, "filters": [], "options": {}, "updatedAt": 1}
+        return {"format": "simple-viz-dashboard", "schemaVersion": 1, "id": pid, "revision": revision, "name": "Spending from Viz", "createdAt": 1, "updatedAt": 1,
+                "app": {"name": "Simple Viz", "version": "0.4.0"}, "engine": {"version": "1.0.0", "requires": "1.0.0"}, "home": "d1",
+                "dashboards": [{"id": "d1", "name": "Spending", "size": {"mode": "fit", "w": 1200, "h": 640}, "actions": [], "updatedAt": 1, "items": [
+                    {"id": "i1", "kind": "chart", "chartId": "total", "x": 0, "y": 0, "w": 400, "h": 200},
+                    {"id": "i2", "kind": "chart", "chartId": "by_category", "x": 400, "y": 0, "w": 800, "h": 400}]}],
+                "charts": [chart("total", "kpi", []), chart("by_category", "bar", [{"field": "category"}])],
+                "calcs": [], "params": [], "hierarchies": [], "datasets": list(datasets), "models": [], "maps": [],
+                "requires": {"source": "simple-budget", "tables": [{"name": t, "columns": [{"name": "spending", "type": "DECIMAL(18,2)"}, {"name": "category", "type": "VARCHAR"}]} for t in tables]}}
+
+    pid = "e2e-viz-dashboard-1"
+    # Refused, with a reason: SQL that reads a file, a table Simple Budget doesn't have, a dataset posing as a table.
+    for bad, why in [(package(pid, datasets=[{"name": "evil", "sql": "SELECT * FROM read_csv('/etc/passwd')"}]), "evil"),
+                     (package(pid, tables=("transactions", "nope")), "no table named nope"),
+                     (package(pid, datasets=[{"name": "accounts", "sql": "SELECT 1"}]), "name of a Simple Budget table")]:
+        r = pub.request("dashboards.put", package=bad, baseRevision=None)
+        assert not r["ok"] and why in r["error"]["message"], r
+    r = pub.request("dashboards.put", package=package(pid), baseRevision=None)
+    assert r["ok"] and r["result"]["revision"] == 1, r
+
+    def spending_total():
+        t = pub.request("read", dataset="transactions", offset=0, limit=50000)["result"]
+        i = [c["name"] for c in t["columns"]].index("spending")
+        return sum(row[i] or 0 for row in t["rows"]) / 100
+
+    def kpi():
+        v = s.wait("//*[@data-testid='kpi-value' and @data-value]", 60)
+        return float(s.req("GET", f"{s.s}/element/{v}/attribute/data-value")["value"])
+
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    s.js("const el = document.querySelector('select[aria-label=Dashboard]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(el, arguments[0]); el.dispatchEvent(new Event('change', {bubbles: true}))", "viz:" + pid)
+    s.wait("//h1[.='Spending from Viz']")
+    s.wait("//*[@data-testid='echart']", 60)
+    assert abs(kpi() - spending_total()) < 0.005, (kpi(), spending_total())
+    s.shot("05d-viz-dashboard")
+    no_error_toast("viz dashboard")
+    # Counting only posted transactions changes the dashboard too, with no Simple Viz running.
+    with_pending = kpi()
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.click(pending_card + "//button[@role='radio' and .='Only posted']")
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    s.wait("//h1[.='Spending from Viz']")
+    posted = spending_total()
+    for _ in range(60):
+        if abs(kpi() - posted) < 0.005:
+            break
+        time.sleep(0.25)
+    assert abs(kpi() - posted) < 0.005 and abs(posted - with_pending) >= 0.01, (kpi(), posted, with_pending)
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.click(pending_card + "//button[@role='radio' and .='Pending and posted']")
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    s.wait("//h1[.='Spending from Viz']")
+    # Publishing again from revision 1 updates it; publishing from a stale revision is a conflict, not a loss.
+    r = pub.request("dashboards.put", package=package(pid, 2), baseRevision=1)
+    assert r["ok"] and r["result"]["revision"] == 2, r
+    r = pub.request("dashboards.put", package=package(pid, 2), baseRevision=1)
+    assert r["ok"] and r["result"]["conflict"]["revision"] == 2 and r["result"]["conflict"]["savedBy"] == "Simple Viz", r
+    s.wait("//p[contains(.,'revision 2')]")
+    # History: restoring revision 1 is a new revision.
+    s.click("//button[@aria-label='More']")
+    s.click("//*[@role='menuitem' and contains(.,'History')]")
+    s.click("//*[@role='dialog']//button[contains(.,'Revision 1')]")
+    s.click("//*[@role='dialog']//button[.='Restore revision 1']")
+    s.wait("//*[contains(text(),'Revision 1 restored')]")
+    assert [d["revision"] for d in pub.request("dashboards.list")["result"] if d["id"] == pid] == [3]
+    # Its file holds the design only: no transactions.
+    s.click("//button[@aria-label='More']")
+    s.click("//*[@role='menuitem' and contains(.,'.simpleviz')]")
+    s.wait("//*[contains(text(),'Dashboard file saved')]")
+    files = [f for f in os.listdir(saved) if f.endswith(".simpleviz")]
+    assert files == ["Spending from Viz.simpleviz"], files
+    text = open(os.path.join(saved, files[0])).read()
+    assert '"format": "simple-viz-dashboard"' in text and "Emergency fund" not in text and token not in text
+    pub.close()
+    no_error_toast("viz dashboard history")
+    # Open in Simple Viz: the Overview dashboard as a Simple Viz copy, opened in (a stand-in for) Simple Viz with one
+    # argument; the copy is drawn by this app's engine, every chart without an error (each formula ran in DuckDB).
+    s.click("//nav//button[contains(.,'Overview')]")
+    s.wait("//section[@aria-label='Spending this month']")
+    s.click("//button[@aria-label='More']")
+    s.click("//*[@role='menuitem' and contains(.,'Open in Simple Viz')]")
+    s.wait("//*[@role='dialog']//ul[@aria-label='Not carried over']//li[contains(.,'comparison')]")
+    s.shot("05e-open-in-viz")
+    s.click("//*[@role='dialog']//button[.='Make the copy and open it']")
+    s.wait("//*[contains(text(),'Opening it in Simple Viz')]")
+    args_file = os.path.join(os.path.dirname(shots), "apps", "simple-viz.args")
+    for _ in range(40):
+        if os.path.exists(args_file):
+            break
+        time.sleep(0.25)
+    args = open(args_file).read().split("\n")
+    assert len(args) == 2 and re.fullmatch(r"--budget-dashboard=[0-9a-f-]{36}", args[0]) and args[1] == "", args
+    s.click("//nav//button[contains(.,'Dashboards')]")
+    copy = s.js("return [...document.querySelectorAll('select[aria-label=Dashboard] optgroup option')].find(o => o.text === 'Overview')?.value")
+    assert copy and copy.startswith("viz:"), copy
+    s.js("const el = document.querySelector('select[aria-label=Dashboard]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(el, arguments[0]); el.dispatchEvent(new Event('change', {bubbles: true}))", copy)
+    s.wait("//h1[.='Overview']//ancestor::div//*[@data-testid='dashboard-canvas']")
+    for _ in range(240):
+        states = s.js("return [...document.querySelectorAll('[data-chart-state]')].map(e => e.dataset.chartState)")
+        if states and all(x in ("ready", "error", "empty") for x in states):
+            break
+        time.sleep(0.25)
+    errors = s.js("return [...document.querySelectorAll('[data-chart-state=error]')].map(e => (e.closest('[data-chart]')?.dataset.chart || '?') + ': ' + e.innerText.slice(0, 200))")
+    assert len(states) >= 15 and not errors, (len(states), states, errors)
+    s.shot("05f-viz-overview")
+    no_error_toast("open in viz")
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.wait("//h1[.='Settings']")
+
     # Backup, then restore it: password-checked, integrity-checked, data reloaded.
     s.click("//button[.='Back up…']")
     s.type_into("//div[@role='dialog']//label[contains(.,'Backup password')]//input", "e2e backup pw")

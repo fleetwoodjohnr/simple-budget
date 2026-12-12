@@ -1,10 +1,10 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod apps;
 mod commands;
 mod state;
 mod suite;
-mod vault;
 
 use simple_budget_core::paths::AppPaths;
 
@@ -59,6 +59,17 @@ fn main() {
             commands::data::get_splits,
             commands::data::get_attachments,
             commands::data::save_doc,
+            commands::data::viz_list,
+            commands::data::viz_get,
+            commands::data::viz_save,
+            commands::data::viz_delete,
+            commands::data::viz_history,
+            commands::data::viz_revision,
+            commands::data::viz_restore,
+            commands::data::viz_state,
+            commands::data::viz_home,
+            commands::viz::viz_edit,
+            commands::viz::open_link,
             commands::data::delete_doc,
             commands::data::set_category,
             commands::data::reset_category,

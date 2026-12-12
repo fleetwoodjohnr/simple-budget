@@ -22,6 +22,7 @@ Folders are per user: `~/.config/simple-budget` and `~/.local/share/simple-budge
 | Transactions, accounts, budgets, rules, notes, receipts, dashboards | `<data>/<profile>/budget.db` | SQLCipher 4.21 (AES-256, per-page HMAC) with a random 256-bit key. Receipts are stored inside it, never as loose files. |
 | Plaid client secret and bank access tokens, your Finnhub key | `secret` table inside `budget.db` | Encrypted with the rest; never sent to the app window, never exported, left out of backups unless you opt in. |
 | Where linked and published chart files are (Simple Viz) | `setting` table inside `budget.db` (`visual.in.*`, `visual.out.*`) | Encrypted with the rest; never sent to the app window, left out of backups (a restore keeps this computer's links). |
+| Dashboards published from Simple Viz, their revisions and your filter choices | `viz_dashboard`, `viz_dashboard_rev` inside `budget.db` | Encrypted with the rest; designs only, no data. A `.simpleviz` file you save holds the design only. |
 | Charts you publish for Simple Viz | Where you choose (`.svisual`) | **Not encrypted**: the tile's numbers and labels in plain JSON, 0600 on Linux and macOS. |
 | The database key | System keychain, or `keys.json` sealed by your app password | See [Credential storage](#credential-storage). |
 | Automatic copies before a schema migration or an update | `<data>/<profile>/backups/` | Encrypted with the same key as the database. |
@@ -102,6 +103,12 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
   ([docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)): local only, this user only, after you allow
   each app in Simple Budget's window, and only while unlocked. Settings → Connected apps shows every
   request and disconnects an app at once.
+* **Dashboards from Simple Viz** are data, never code: a JSON package checked in full before it's kept
+  (the shared core's parser and limits, every dataset's SQL through the gate Simple Viz uses), then run
+  by DuckDB-WASM in the window with external access off, no extensions loaded from anywhere but the
+  app, and its settings locked. Every chart query passes the gate again as it runs. The engine and the
+  tables it holds end when Simple Budget locks. The CSP allows WebAssembly compilation
+  (`'wasm-unsafe-eval'`) and same-origin workers for it; nothing else changed.
 * **Live stock prices** come from Finnhub only if you add your own key. The backend reads the tickers
   from your holdings (the window can't choose what's sent), sends only symbols that match a strict
   pattern, over HTTPS to one fixed host, with no redirects, a 10-second timeout and a 16 KB reply

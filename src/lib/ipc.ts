@@ -90,6 +90,19 @@ export const api = {
   setExcluded: (ids: Ids, excluded: boolean) => call<void>('set_excluded', { ids, excluded }),
   setHoldExcluded: (ids: Ids, hold: boolean) => call<void>('set_hold_excluded', { ids, hold }),
 
+  // Dashboards from Simple Viz (src/viz)
+  vizList: () => call<T.VizSummary[]>('viz_list'),
+  vizGet: (id: string) => call<T.VizDashboard>('viz_get', { id }),
+  vizSave: (body: string, base: number | null) => call<T.VizSaved>('viz_save', { body, base }),
+  vizDelete: (id: string) => call<void>('viz_delete', { id }),
+  vizHistory: (id: string) => call<T.VizRevision[]>('viz_history', { id }),
+  vizRevision: (id: string, revision: number) => call<string>('viz_revision', { id, revision }),
+  vizRestore: (id: string, revision: number) => call<T.VizSaved>('viz_restore', { id, revision }),
+  vizState: (id: string, state: T.VizUserState) => call<void>('viz_state', { id, state }),
+  vizHome: (id: string | null) => call<void>('viz_home', { id }),
+  vizEdit: (id: string) => call<void>('viz_edit', { id }),
+  openLink: (url: string) => call<void>('open_link', { url }),
+
   // The Simple Suite link (docs/SIMPLE_SUITE_LINK.md)
   suiteReply: (rid: number, ok: boolean, result: unknown) => call<void>('suite_reply', { rid, ok, result }),
   suitePairAnswer: (rid: number, approve: boolean) => call<void>('suite_pair_answer', { rid, approve }),

@@ -52,6 +52,25 @@ The demo generator makes about 100k transactions at `SIMPLE_BUDGET_DEMO_SCALE=12
 | Change one category, until every table has reloaded and the page redrawn | 0.54 s |
 | Open Reports / Cash Flow / back to Overview | 0.2 s / <0.1 s / 0.2 s |
 
+## Dashboards from Simple Viz (optimized build, ~99.9k transactions, measured 2026-12-12)
+
+DuckDB-WASM in the window draws them (src/viz). The test dashboard has a total, spending by category
+and spending by month, over the transactions table.
+
+| Action | Time |
+|---|---|
+| Open one with nothing started yet (start the engine, load 100k transactions, 3 charts) | 8.2–8.9 s |
+| Open one after unlocking, the engine having started in the background | 1.2 s |
+| Open it again (the table already loaded) | 0.1 s |
+
+Starting the engine, step by step: instantiate its WebAssembly in the worker 3.75 s (fetching the
+33.7 MB file from the app takes about 0.5 s of that), load the json and icu extensions 0.5 s, define
+Simple Viz's functions 0.5 s, insert the 100k rows 0.46 s. The rest of the first open is one-time
+work in the window (loading the dashboard code, building the rows).
+
+The engine starts in the background after unlocking when there are dashboards from Simple Viz, and
+as soon as one is published, so the cold open above is the worst case, not the usual one.
+
 ## What changed because of these measurements
 
 - Budget actuals are cached per period and scan only the date range they need (the Budget left tile
@@ -65,3 +84,7 @@ The demo generator makes about 100k transactions at `SIMPLE_BUDGET_DEMO_SCALE=12
 - Every edit reloads all tables. At 100k that is about half a second; incremental updates would
   need a change feed from the database.
 - Facts cross the bridge as JSON (8 MB at 100k). A binary columnar payload would cut parse time.
+- A dashboard from Simple Viz shown instead of the Overview waits, right after unlocking, for the
+  engine to start (several seconds above, less on a real display). Its WebAssembly is compiled again
+  each time the app starts; the webview keeps no compiled copy.
+- The engine's queries can't be stopped once started; each runs to its end or its 30-second limit.

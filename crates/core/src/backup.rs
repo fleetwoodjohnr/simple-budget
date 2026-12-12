@@ -92,11 +92,23 @@ fn not_a_backup() -> Error {
 /// Opens a backup on a scratch connection as `bk` and checks it end to end.
 fn attach_checked(src: &Path, password: &SecretString) -> Result<(Connection, BackupInfo)> {
     let c = db::connect(None)?;
-    c.execute("ATTACH DATABASE ?1 AS bk KEY ?2", params![path_str(src)?, password.expose_secret()]).map_err(|_| not_a_backup())?;
+    // The first page opens only with the right password (SQLITE_NOTADB otherwise). Past it, a page that can't be read
+    // (SQLite reads the schema's pages while attaching) is damage, not the password's fault.
+    let damaged = || Error::Invalid("This backup is damaged and can't be restored.".into());
+    c.execute("ATTACH DATABASE ?1 AS bk KEY ?2", params![path_str(src)?, password.expose_secret()]).map_err(|e| {
+        match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::NotADatabase) => not_a_backup(),
+            _ => damaged(),
+        }
+    })?;
+    let tables: i64 = c
+        .query_row("SELECT count(*) FROM bk.sqlite_master WHERE type = 'table' AND name = 'setting'", [], |r| r.get(0))
+        .map_err(|_| damaged())?;
+    if tables == 0 {
+        return Err(not_a_backup());
+    }
     let meta = |k: &str| -> Result<Option<String>> {
-        c.query_row("SELECT value FROM bk.setting WHERE key = ?1", [format!("{META}{k}")], |r| r.get(0))
-            .optional()
-            .map_err(|_| not_a_backup())
+        c.query_row("SELECT value FROM bk.setting WHERE key = ?1", [format!("{META}{k}")], |r| r.get(0)).optional().map_err(|_| damaged())
     };
     let profile = meta("profile")?.ok_or_else(not_a_backup)?;
     // Every page's HMAC, then SQLite's own structure check. A page too damaged to read fails the same way.
@@ -107,7 +119,7 @@ fn attach_checked(src: &Path, password: &SecretString) -> Result<(Connection, Ba
         Ok(problems == 0 && ok == "ok")
     })();
     if !whole.unwrap_or(false) {
-        return Err(Error::Invalid("This backup is damaged and can't be restored.".into()));
+        return Err(damaged());
     }
     let info = BackupInfo {
         profile,

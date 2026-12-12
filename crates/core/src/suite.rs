@@ -58,6 +58,7 @@ pub const OPS: &[(&str, Scope)] = &[
     ("dashboards.put", Scope::Dashboards),
     ("dashboards.delete", Scope::Dashboards),
     ("dashboards.history", Scope::Dashboards),
+    ("dashboards.restore", Scope::Dashboards),
 ];
 
 #[derive(Debug, Clone, PartialEq)]

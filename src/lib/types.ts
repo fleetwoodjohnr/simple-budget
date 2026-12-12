@@ -522,3 +522,32 @@ export interface SuiteLogEntry {
   detail: string | null
   ok: boolean
 }
+
+/** A dashboard published from Simple Viz (crates/core/src/vizdash.rs). */
+export interface VizSummary {
+  id: string
+  name: string
+  revision: number
+  updatedAt: string
+  savedBy: string
+  section: string | null
+  home: boolean
+}
+export interface VizDashboard extends VizSummary {
+  /** The .simpleviz package, as JSON text. */
+  body: string
+  userState: VizUserState | null
+}
+/** What the viewer chose, kept across republishing: filters per dashboard, parameter values, the page shown. */
+export interface VizUserState {
+  active?: string
+  selections?: Record<string, unknown>
+  params?: Record<string, unknown>
+}
+export type VizSaved = { saved: VizSummary } | { conflict: { revision: number; updatedAt: string; savedBy: string } }
+export interface VizRevision {
+  revision: number
+  name: string
+  savedAt: string
+  savedBy: string
+}

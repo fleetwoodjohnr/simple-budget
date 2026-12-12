@@ -12,7 +12,7 @@ let cached: { data: Data; ctx: Promise<SuiteCtx> } | null = null
 /** Tables apps have read since they were last all gone. */
 const watched = new Set<string>()
 
-function context(data: Data): Promise<SuiteCtx> {
+export function context(data: Data): Promise<SuiteCtx> {
   if (cached?.data !== data) {
     const ctx = loadChartData(data).then((c) => ({ ...c.ctx, rawFacts: data.rawFacts, pending: data.pending, calcs: c.calcs }))
     cached = { data, ctx }
@@ -30,12 +30,20 @@ async function current(): Promise<Data> {
   throw new Error('Simple Budget is still opening your data. Try again in a moment.')
 }
 
-type Request = { rid: number; op: 'describe' | 'read'; args: { dataset?: string; offset?: number; limit?: number } }
+type Request = { rid: number; op: 'describe' | 'read' | 'validate'; args: { dataset?: string; offset?: number; limit?: number; package?: string } }
 
 void listen<Request>('suite:request', async ({ payload: { rid, op, args } }) => {
   try {
     const ctx = await context(await current())
     if (op === 'describe') return void (await api.suiteReply(rid, true, describe(ctx)))
+    if (op === 'validate') {
+      // A dashboard Simple Viz publishes: checked with the shared core (loaded only when one comes), then kept as
+      // normalized here. It was built against this Simple Budget's tables, so a missing one is an error.
+      const { checkPackage, missingMessage } = await import('../viz/package')
+      const { pkg, problems, missing } = await checkPackage(String(args.package), describe(ctx).datasets)
+      if (missing.length) throw new Error(missingMessage(missing))
+      return void (await api.suiteReply(rid, true, { package: JSON.stringify(pkg), problems }))
+    }
     const name = String(args.dataset)
     const t = read(ctx, name, Number(args.offset) || 0, Number(args.limit) || 0)
     watched.add(name)
@@ -65,4 +73,17 @@ useApp.subscribe((s, prev) => s.data !== prev.data && announce(s.data))
 docListeners.add(() => {
   cached = null
   announce(get().data)
+})
+
+// The dashboard engine (src/viz) holds a copy of the tables a dashboard reads: it ends when Simple Budget locks. After
+// unlocking it starts in the background when there are Viz dashboards, and when one is published, so the first one
+// opens without the wait (several seconds: docs/PERFORMANCE.md).
+void listen('viz:changed', () => void (get().data && import('../viz/engine').then((m) => m.warm())))
+useApp.subscribe((s, prev) => {
+  if (prev.data && !s.data) void import('../viz/engine').then((m) => m.close())
+  else if (!prev.data && s.data)
+    void api
+      .vizList()
+      .then((l) => (l.length ? import('../viz/engine').then((m) => m.warm()) : undefined))
+      .catch(() => {})
 })

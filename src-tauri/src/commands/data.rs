@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use simple_budget_core::edit::{self, AccountPatch, CategoryPatch, ManualTxn, NewAccount, RecurringEdit, RuleView, Scope, SplitLine};
 use simple_budget_core::views::{self, DebtTermsView, Doc, TxnQuery};
-use simple_budget_core::{backup, categorize, db, export, recurring, transfers};
+use simple_budget_core::{backup, categorize, db, export, recurring, transfers, vizdash};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -44,6 +44,17 @@ commands! {
 
     save_doc(doc: Doc) -> Doc = |c| edit::save_doc(c, &doc);
     delete_doc(id: String) -> () = |c| edit::delete_doc(c, &id);
+
+    // Dashboards from Simple Viz. The window checks a package with the shared core before saving it.
+    viz_list() -> Vec<vizdash::Summary> = |c| vizdash::list(c);
+    viz_get(id: String) -> vizdash::Dashboard = |c| vizdash::get(c, &id);
+    viz_save(body: String, base: Option<i64>) -> vizdash::Saved = |c| vizdash::put(c, &body, base, "Simple Budget", false);
+    viz_delete(id: String) -> () = |c| vizdash::delete(c, &id);
+    viz_history(id: String) -> Vec<vizdash::Revision> = |c| vizdash::history(c, &id);
+    viz_revision(id: String, revision: i64) -> String = |c| vizdash::revision(c, &id, revision);
+    viz_restore(id: String, revision: i64) -> vizdash::Saved = |c| vizdash::restore(c, &id, revision, "Simple Budget");
+    viz_state(id: String, state: serde_json::Value) -> () = |c| vizdash::set_state(c, &id, &state);
+    viz_home(id: Option<String>) -> () = |c| vizdash::set_home(c, id.as_deref());
 
     set_category(ids: Vec<i64>, category: i64, scope: Scope) -> usize = |c| edit::set_category(c, &ids, category, scope);
     reset_category(ids: Vec<i64>) -> () = |c| edit::reset_category(c, &ids);
@@ -143,7 +154,7 @@ pub async fn get_attachment(state: State<'_, AppState>, id: i64) -> CmdResult<ta
 
 // ---------- exports ----------
 
-const EXPORT_EXTS: &[&str] = &["csv", "xlsx", "json", "png", "pdf"];
+const EXPORT_EXTS: &[&str] = &["csv", "xlsx", "json", "png", "pdf", "simpleviz"];
 const MAX_EXPORT: usize = 200 * 1024 * 1024;
 
 /// Asks where to save and writes the file. `name` is a suggested file name; its extension must be
@@ -176,7 +187,7 @@ fn save_bytes(app: &tauri::AppHandle, name: &str, bytes: &[u8]) -> CmdResult<boo
 #[tauri::command]
 pub async fn send_saved_to_vault(state: State<'_, AppState>) -> CmdResult<()> {
     let file = state.last_saved().clone().ok_or_else(|| CmdError::invalid("Save a file first."))?;
-    crate::vault::send(&file).map_err(CmdError::invalid)
+    crate::apps::launch(&crate::apps::VAULT, &["--to-vault".as_ref(), file.as_os_str()]).map_err(CmdError::invalid)
 }
 
 /// Writes a table as CSV, Excel or JSON (with the formula guard) and saves it where the user picks.

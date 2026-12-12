@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 use simple_budget_core::rusqlite::Connection;
 use simple_budget_core::suite::{self as link, Client};
-use simple_budget_core::{Profile, now_iso};
+use simple_budget_core::{Profile, now_iso, vizdash};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -120,11 +120,25 @@ fn open_profile(app: &AppHandle) -> Option<Profile> {
     app.state::<AppState>().session().as_ref().map(|s| s.profile)
 }
 
-fn with_conn<T>(app: &AppHandle, f: impl FnOnce(&Connection) -> simple_budget_core::Result<T>) -> Result<T, Fail> {
+fn with_conn<T>(app: &AppHandle, f: impl FnOnce(&mut Connection) -> simple_budget_core::Result<T>) -> Result<T, Fail> {
     let state = app.state::<AppState>();
-    let g = state.session();
-    let s = g.as_ref().ok_or_else(|| fail("locked", "Simple Budget is locked. Unlock it to connect."))?;
-    f(&s.conn).map_err(|e| fail("internal", e.to_string()))
+    let mut g = state.session();
+    let s = g.as_mut().ok_or_else(|| fail("locked", "Simple Budget is locked. Unlock it to connect."))?;
+    f(&mut s.conn).map_err(|e| match e {
+        simple_budget_core::Error::Invalid(m) => fail("invalid", m),
+        simple_budget_core::Error::NotFound => fail("not_found", "Simple Budget has no such dashboard."),
+        e => fail("internal", e.to_string()),
+    })
+}
+
+/// A saved dashboard as the link answers: its new revision, or the conflict that kept it from being saved.
+fn saved(s: vizdash::Saved, problems: Value) -> Value {
+    match s {
+        vizdash::Saved::Saved(x) => json!({ "revision": x.revision, "dashboard": x, "problems": problems }),
+        vizdash::Saved::Conflict { revision, updated_at, saved_by } => {
+            json!({ "conflict": { "revision": revision, "updatedAt": updated_at, "savedBy": saved_by } })
+        }
+    }
 }
 
 fn log(app: &AppHandle, client: Option<&Client>, name: &str, op: &str, detail: Option<&str>, ok: bool) {
@@ -261,7 +275,7 @@ async fn greet(app: &AppHandle, req: &link::Request, exe: Option<&str>) -> Resul
     }
     let name = link::arg_str(&req.args, "client", 100).map_err(|e| fail("invalid", e.to_string()))?.to_string();
     let profile = open_profile(app).ok_or_else(|| fail("locked", "Simple Budget is locked. Unlock it to connect."))?;
-    let profile_id = with_conn(app, link::profile_id)?;
+    let profile_id = with_conn(app, |c| link::profile_id(c))?;
     // An app paired with another profile says which it expects, so it isn't told to pair again.
     if let Some(want) = req.args.get("profileId").and_then(Value::as_str)
         && want != profile_id
@@ -386,6 +400,55 @@ async fn handle(
             let detail = names.join(", ");
             subscribed.extend(names);
             (Ok(json!({})), Some(detail))
+        }
+        "dashboards.list" => (with_conn(app, |c| vizdash::list(c)).map(|l| json!(l)), None),
+        "dashboards.get" | "dashboards.history" | "dashboards.delete" => {
+            let id = link::arg_str(&req.args, "dashboard", 64).map_err(bad)?.to_string();
+            let r = match req.op {
+                "dashboards.get" => with_conn(app, |c| vizdash::get(c, &id)).map(|d| json!(d)),
+                "dashboards.history" => with_conn(app, |c| vizdash::history(c, &id)).map(|h| json!(h)),
+                _ => with_conn(app, |c| vizdash::delete(c, &id)).map(|()| json!({})),
+            };
+            if req.op == "dashboards.delete" && r.is_ok() {
+                let _ = app.emit_to("main", "viz:changed", json!({ "id": id }));
+            }
+            (r, Some(id))
+        }
+        "dashboards.restore" => {
+            let id = link::arg_str(&req.args, "dashboard", 64).map_err(bad)?.to_string();
+            let rev = link::arg_u64(&req.args, "revision", 0, i64::MAX as u64).map_err(bad)? as i64;
+            let r = with_conn(app, |c| vizdash::restore(c, &id, rev, &client.name)).map(|s| saved(s, json!([])));
+            let _ = app.emit_to("main", "viz:changed", json!({ "id": id }));
+            (r, Some(format!("{id} to revision {rev}")))
+        }
+        "dashboards.put" => {
+            // The package as a JSON object; checked here for what needs nothing else, then by the window with the
+            // core Simple Viz shares (every part, its SQL through the gate), and kept as the window normalized it.
+            let body = req
+                .args
+                .get("package")
+                .filter(|v| v.is_object())
+                .map(Value::to_string)
+                .ok_or_else(|| fail("invalid", "The request is missing a valid package."))?;
+            let p = vizdash::check_body(&body).map_err(bad)?;
+            let name = p.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+            let base = match req.args.get("baseRevision") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_i64().filter(|&n| n > 0).ok_or_else(|| fail("invalid", "The request's baseRevision isn't valid."))?),
+            };
+            let reset = req.args.get("resetViewers").and_then(Value::as_bool).unwrap_or(false);
+            let r = match relay(app, "validate", json!({ "package": body })).await {
+                Ok(v) => match v.get("package").and_then(Value::as_str) {
+                    Some(checked) => with_conn(app, |c| vizdash::put(c, checked, base, &client.name, reset))
+                        .map(|s| saved(s, v.get("problems").cloned().unwrap_or(json!([])))),
+                    None => Err(fail("internal", "Simple Budget couldn't check that dashboard.")),
+                },
+                Err(e) => Err(e),
+            };
+            if r.as_ref().is_ok_and(|v| v.get("revision").is_some()) {
+                let _ = app.emit_to("main", "viz:changed", json!({ "id": p.get("id") }));
+            }
+            (r, Some(name))
         }
         _ => (Err(fail("invalid", "Simple Budget doesn’t know that request.")), None),
     };

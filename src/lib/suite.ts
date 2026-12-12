@@ -32,7 +32,9 @@ interface Dataset {
 }
 
 const TYPE: Record<FieldDef['type'], ColType> = { date: 'DATE', money: 'DECIMAL(18,2)', number: 'DOUBLE', percent: 'DOUBLE', text: 'VARCHAR' }
-const col = (f: FieldDef): Column => (f.id === 'txn' ? { name: 'txn_id', type: 'BIGINT', label: 'Transaction id' } : { name: f.id, type: f.id.endsWith('_id') && f.type === 'number' ? 'BIGINT' : TYPE[f.type], label: f.label })
+/** A field's column name in the datasets (the same as its id, but for the transaction's id). */
+export const columnName = (id: string) => (id === 'txn' ? 'txn_id' : id)
+const col = (f: FieldDef): Column => (f.id === 'txn' ? { name: columnName(f.id), type: 'BIGINT', label: 'Transaction id' } : { name: f.id, type: f.id.endsWith('_id') && f.type === 'number' ? 'BIGINT' : TYPE[f.type], label: f.label })
 const c = (name: string, type: ColType, label: string): Column => ({ name, type, label })
 
 const txnSource = SOURCES.find((s) => s.id === 'transactions')!
@@ -135,6 +137,8 @@ const RELATIONSHIPS: { from: [string, string]; to: [string, string] }[] = [
 ]
 
 export const DATASET_NAMES = DATASETS.map((d) => d.name)
+/** Each dataset's column names. */
+export const DATASET_COLUMNS: Record<string, string[]> = Object.fromEntries(DATASETS.map((d) => [d.name, d.columns.map((c) => c.name)]))
 
 /** A 53-bit hash (cyrb53) of a table's rows: equal tables, equal fingerprints. */
 function hash(rows: Value[][]): string {

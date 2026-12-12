@@ -22,7 +22,19 @@ All notable changes to Simple Budget. Versions follow [Semantic Versioning](http
   hears when they change. Only on this computer, only while Simple Budget is open and unlocked, never
   your bank sign-ins. **Settings → Connected apps** lists what it read and disconnects it.
   [docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md) describes the connection.
-* Opening a profile upgrades its database (schema 3), keeping a copy of it first.
+* **Dashboards from Simple Viz, shown here by themselves.** Publish a dashboard from Simple Viz and
+  it appears under Dashboards (and, if you choose, instead of the Overview dashboard), drawn by
+  Simple Budget with your data as it changes: filters, cross-filtering, parameters and pages all
+  work, with Simple Viz closed or uninstalled. Simple Budget checks every dashboard before keeping
+  it: its queries can only read your budget's tables, never files, the network or settings. Each one
+  keeps its history (the latest 50 revisions) with what changed, and **Restore** brings an earlier
+  one back. **Edit in Simple Viz** opens it there; publishing from an older copy asks before
+  replacing a newer one. **Save as a .simpleviz file** and **New dashboard → Import** share one
+  without any of your data. Filters you choose are kept, also when it's published again.
+* **Open in Simple Viz** (a dashboard's **More** menu) makes a Simple Viz copy of one of your own
+  dashboards and opens it there to change. It lists first what has no equivalent in Simple Viz, such
+  as comparisons with another period; your dashboard stays as it is.
+* Opening a profile upgrades its database (schema 4), keeping a copy of it first.
 
 ## 0.3.0 (2026-12-11)
 

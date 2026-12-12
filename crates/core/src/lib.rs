@@ -20,6 +20,7 @@ pub mod suite;
 pub mod transfers;
 pub mod views;
 pub mod visual;
+pub mod vizdash;
 
 pub use chrono;
 pub use rusqlite;

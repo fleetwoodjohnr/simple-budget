@@ -7,6 +7,7 @@ pub mod plaid;
 pub mod quotes;
 pub mod update;
 pub mod visual;
+pub mod viz;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
