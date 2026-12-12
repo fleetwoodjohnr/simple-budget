@@ -96,7 +96,12 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
 * **Fuzzing.** The importers (CSV, OFX/QFX, JSON, XLSX, with the date and amount readers) and the
   chart-file reader have cargo-fuzz targets in `crates/core/fuzz`. For 0.2.0 each ran 10 minutes:
   593,533 importer inputs and 13.6 million chart-file inputs, with no crash or hang after fixing the one
-  bug found (a long number read back one bit off).
+  bug found (a long number read back one bit off). The Simple Suite link's frame reader has one too:
+  1.29 million inputs in its first 2 minutes, no crash.
+* **Other apps** can read your data only through the Simple Suite link
+  ([docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)): local only, this user only, after you allow
+  each app in Simple Budget's window, and only while unlocked. Settings → Connected apps shows every
+  request and disconnects an app at once.
 * **Live stock prices** come from Finnhub only if you add your own key. The backend reads the tickers
   from your holdings (the window can't choose what's sent), sends only symbols that match a strict
   pattern, over HTTPS to one fixed host, with no redirects, a 10-second timeout and a 16 KB reply
@@ -104,7 +109,9 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
 * **Exports** prefix text that starts with `=`, `+`, `-`, `@`, tab or carriage return with `'`, so
   spreadsheets don't run it as a formula. They never include keys, secrets or tokens.
 * **SQL** is parameterized; the few dynamic parts come from fixed lists in the code.
-* **Rust** code forbids `unsafe`, except in the small module that calls the macOS Touch ID API.
+* **Rust** code forbids `unsafe`, except in the small module that calls the macOS Touch ID API and
+  the Simple Suite link's few system calls (the Windows pipe's access list, and the path of the
+  program that connected).
 
 ## Updates and releases
 

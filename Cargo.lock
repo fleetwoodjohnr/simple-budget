@@ -4339,6 +4339,8 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 name = "simple-budget"
 version = "0.3.0"
 dependencies = [
+ "libc",
+ "rustix",
  "secrecy",
  "serde",
  "serde_json",
@@ -4349,6 +4351,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4374,6 +4378,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

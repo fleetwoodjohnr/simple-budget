@@ -72,6 +72,11 @@ scripts          release helpers (version check, update feeds, update rehearsal)
 * `import` (CSV, Excel, OFX/QFX 1.x and 2.x, our JSON), `export` (CSV/XLSX/JSON writer with the
   formula guard), `backup` (SQLCipher `sqlcipher_export` with a separate password, restore checks,
   schedules), `demo` (a seeded generator for two years of made-up data).
+* `suite` (core) and `src-tauri/src/suite.rs` are the Simple Suite link
+  ([docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)): a socket (a named pipe on Windows) only this
+  user can open, pairing approved in the window, tokens kept as SHA-256, a fixed set of requests
+  passed to the window, whose `src/lib/suite.ts` answers with the chart sources' tables. The backend
+  never computes figures for it, so they can't disagree with the app.
 * `src-tauri` holds the commands. `build.rs` lists them (`COMMANDS`) and generates the window's
   permission file from that list, so the window can call nothing else. Secrets never appear in a
   command's result.

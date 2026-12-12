@@ -502,3 +502,23 @@ export interface LinkedVisual {
   visual: import('./visual').Visual
 }
 
+// ---------- the Simple Suite link ----------
+
+/** An app the user paired with this profile (docs/SIMPLE_SUITE_LINK.md). */
+export interface SuiteClient {
+  id: string
+  name: string
+  exe: string | null
+  scopes: string[]
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+export interface SuiteLogEntry {
+  at: string
+  client: string
+  op: string
+  detail: string | null
+  ok: boolean
+}

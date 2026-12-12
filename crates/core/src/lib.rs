@@ -16,6 +16,7 @@ pub mod plaid;
 pub mod quotes;
 pub mod recurring;
 pub mod session;
+pub mod suite;
 pub mod transfers;
 pub mod views;
 pub mod visual;

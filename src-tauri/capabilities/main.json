@@ -114,7 +114,13 @@
     "allow-import-commit",
     "allow-import-cancel",
     "allow-update-check",
-    "allow-update-install"
+    "allow-update-install",
+    "allow-suite-reply",
+    "allow-suite-pair-answer",
+    "allow-suite-changed",
+    "allow-suite-clients",
+    "allow-suite-revoke",
+    "allow-suite-log"
   ],
   "windows": [
     "main"

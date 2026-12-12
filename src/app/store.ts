@@ -60,6 +60,7 @@ export type Dialog =
   | { kind: 'rules' }
   | { kind: 'categories' }
   | { kind: 'merchants' }
+  | { kind: 'suite-pair'; rid: number; client: string; exe: string | null; scopes: string[] }
 
 export interface Toast {
   id: number

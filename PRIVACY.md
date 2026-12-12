@@ -13,6 +13,11 @@ Your financial data stays in an encrypted database on your computer ([SECURITY.m
 | **GitHub** (`github.com`) | Release builds only: once a day by default, or when you press *Check now*. Turn it off in Settings → Updates (*Never*). | A request for the newest version's description file. Like any web request it reveals your IP address and an app user agent. No financial data, no identifiers. Installing an update downloads it from GitHub too. |
 | **Links you click** (help pages, the Plaid dashboard, the releases page) | When you click them | Opened in your web browser, like any link. |
 
+Apps you pair on this computer, like Simple Viz, can read your budget's tables through the Simple Suite
+link while Simple Budget is open and unlocked (Settings → Connected apps; [docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)).
+That connection never leaves your computer, and those apps never get your bank sign-ins, Plaid keys or
+password.
+
 That's all. The fonts are bundled and nothing loads from the web inside the app window. The demo
 profile never connects to Plaid.
 

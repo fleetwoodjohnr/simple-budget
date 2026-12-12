@@ -5,6 +5,7 @@ import { useApp, set, get, navPrefs, setPref, toast, PAGES, type Dialog } from '
 import { allCommands, formatShortcut, runCommand, shortcutFor, shortcutsFor } from './commands'
 import { PAGE_META } from './pages'
 import { Btn, IconBtn, Kbd, Modal, cx, inputCls } from '../ui'
+import { api } from '../lib/ipc'
 import { ConnectBankDialog, PlaidSetupDialog } from './bank'
 import { ImportDialog } from './importer'
 import { RulesDialog } from './rules'
@@ -36,7 +37,42 @@ export function Dialogs() {
       return <CategoriesDialog />
     case 'merchants':
       return <MerchantsDialog />
+    case 'suite-pair':
+      return <SuitePairDialog key={d.rid} d={d} />
   }
+}
+
+/** Another app asks to read this profile's data (docs/SIMPLE_SUITE_LINK.md). Closing it refuses. */
+function SuitePairDialog({ d }: { d: Extract<Dialog, { kind: 'suite-pair' }> }) {
+  const answer = (approve: boolean) => {
+    void api.suitePairAnswer(d.rid, approve).catch(() => {})
+    close()
+  }
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && answer(false)}
+      title={`Allow “${d.client}” to read your budget?`}
+      description="It will see your transactions, accounts, balances, budgets and goals while Simple Budget is open and unlocked. It never gets your bank sign-ins or your password. You can disconnect it at any time in Settings → Connected apps."
+      width={520}
+      footer={
+        <>
+          <Btn onClick={() => answer(false)}>Don’t allow</Btn>
+          <Btn variant="primary" onClick={() => answer(true)}>
+            Allow
+          </Btn>
+        </>
+      }
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+        <dt className="text-text-2">Program</dt>
+        <dd className="select-text break-all font-mono text-[12px]">{d.exe ?? 'Unknown'}</dd>
+        <dt className="text-text-2">Can</dt>
+        <dd>{d.scopes.includes('dashboards') ? 'Read your data, and publish and change dashboards in Simple Budget' : 'Read your data'}</dd>
+      </dl>
+      <p className="mt-3 text-[12.5px] leading-relaxed text-text-2">Only allow it if you just asked Simple Viz (or another app you trust) to connect. Any program can call itself anything.</p>
+    </Modal>
+  )
 }
 
 /** Arrow keys (and Home/End on the list itself) move through n items; Enter chooses. */

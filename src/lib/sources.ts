@@ -43,6 +43,9 @@ export interface Source {
   /** The field date ranges apply to. */
   date: string | null
   fields: FieldDef[]
+  /** Id columns after the fields in every row, for joining tables in Simple Viz (docs/SIMPLE_SUITE_LINK.md).
+   *  Not offered in the chart builder. */
+  keys?: FieldDef[]
   rows: (c: Ctx) => Value[][]
 }
 
@@ -82,6 +85,7 @@ const transactions: Source = {
     measure('essential_spending', 'Essential spending'),
     measure('txn', 'Transactions', 'countd', 'number'),
   ],
+  keys: [dim('account_id', 'Account id'), dim('category_id', 'Category id', 'number'), dim('merchant_id', 'Merchant id', 'number')],
   rows: (c) => {
     const ci = categoryIndex(c.categories)
     const acct = new Map(c.accounts.map((a) => [a.id, a]))
@@ -116,6 +120,9 @@ const transactions: Source = {
         inc - spend,
         cat && (cat.essential || root?.essential) ? spend : 0,
         f.txn[i],
+        f.account[i],
+        f.category[i],
+        f.merchant[i],
       ])
     }
     return out

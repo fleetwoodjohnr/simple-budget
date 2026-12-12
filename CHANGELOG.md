@@ -16,7 +16,13 @@ All notable changes to Simple Budget. Versions follow [Semantic Versioning](http
   until it posts**.
 * **Accounts shows a projected balance** beside the bank's posted and available balances: the
   posted balance with pending transactions applied, labelled as an estimate.
-* Opening a profile upgrades its database (schema 2), keeping a copy of it first.
+* **Simple Viz can read your budget live.** In Simple Viz, Connect → Simple Budget asks here first;
+  once you allow it, it reads your transactions (following the pending setting), accounts and cards,
+  balances, budgets, recurring bills and subscriptions, goals, investments, debts and net worth, and
+  hears when they change. Only on this computer, only while Simple Budget is open and unlocked, never
+  your bank sign-ins. **Settings → Connected apps** lists what it read and disconnects it.
+  [docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md) describes the connection.
+* Opening a profile upgrades its database (schema 3), keeping a copy of it first.
 
 ## 0.3.0 (2026-12-11)
 

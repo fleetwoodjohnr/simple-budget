@@ -21,6 +21,8 @@ getrandom = "0.3"
 argon2 = { version = "0.5", features = ["std"] }
 chacha20poly1305 = "0.10"
 base64 = "0.22"
+# Pairing tokens are kept only as their SHA-256 (the Simple Suite link).
+sha2 = "0.10"
 keyring-core = "1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }

@@ -23,6 +23,17 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 serde.workspace = true
 serde_json.workspace = true
 secrecy.workspace = true
+# The Simple Suite link server (src/suite.rs): a local socket or named pipe.
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [lints]
 workspace = true

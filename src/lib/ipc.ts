@@ -10,6 +10,13 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong.'): st
   return isCmdError(e) ? e.message : e instanceof Error ? e.message : fallback
 }
 
+/** Run after a document (a budget, goal, calculated field…) is saved or deleted: they change no store data. */
+export const docListeners = new Set<() => void>()
+function docChanged<R>(r: R): R {
+  for (const f of docListeners) f()
+  return r
+}
+
 async function call<R>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<R> {
   try {
     return await invoke<R>(cmd, args, headers ? { headers } : undefined)
@@ -72,8 +79,8 @@ export const api = {
   updateCheck: () => call<T.UpdateInfo | null>('update_check'),
   updateInstall: () => call<void>('update_install'),
 
-  saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }),
-  deleteDoc: (id: string) => call<void>('delete_doc', { id }),
+  saveDoc: <B>(doc: Omit<T.Doc<B>, 'updatedAt' | 'sort'> & { sort?: number }) => call<T.Doc<B>>('save_doc', { doc }).then(docChanged),
+  deleteDoc: (id: string) => call<void>('delete_doc', { id }).then(docChanged),
 
   setCategory: (ids: Ids, category: number, scope: T.Scope) => call<number>('set_category', { ids, category, scope }),
   resetCategory: (ids: Ids) => call<void>('reset_category', { ids }),
@@ -82,6 +89,14 @@ export const api = {
   setNotes: (id: number, notes: string) => call<void>('set_notes', { id, notes }),
   setExcluded: (ids: Ids, excluded: boolean) => call<void>('set_excluded', { ids, excluded }),
   setHoldExcluded: (ids: Ids, hold: boolean) => call<void>('set_hold_excluded', { ids, hold }),
+
+  // The Simple Suite link (docs/SIMPLE_SUITE_LINK.md)
+  suiteReply: (rid: number, ok: boolean, result: unknown) => call<void>('suite_reply', { rid, ok, result }),
+  suitePairAnswer: (rid: number, approve: boolean) => call<void>('suite_pair_answer', { rid, approve }),
+  suiteChanged: (fingerprints: Record<string, string>) => call<number>('suite_changed', { fingerprints }),
+  suiteClients: () => call<T.SuiteClient[]>('suite_clients'),
+  suiteRevoke: (id: string) => call<void>('suite_revoke', { id }),
+  suiteLog: () => call<T.SuiteLogEntry[]>('suite_log'),
   setTags: (ids: Ids, add: Ids, remove: Ids) => call<void>('set_tags', { ids, add, remove }),
   createTag: (name: string, color: string | null = null) => call<number>('create_tag', { name, color }),
   deleteTag: (id: number) => call<void>('delete_tag', { id }),

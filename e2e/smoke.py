@@ -1,9 +1,11 @@
 """Phase 1 smoke test: first run without a keychain, demo data, pages, lock purges data, unlock."""
 import sys, time
 from wd import Session, ENTER, ESCAPE
+from suite_client import Link, hello
 
 import datetime, json, os
 app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
+suite_dir = os.path.join(os.path.dirname(shots), "suite")  # SIMPLE_SUITE_DIR in run.sh
 s = Session(app, shots)
 PW = "correct horse battery"
 
@@ -293,6 +295,73 @@ try:
     s.click("//nav//button[contains(.,'Settings')]")
     s.wait("//h1[.='Settings']")
 
+    # The Simple Suite link (docs/SIMPLE_SUITE_LINK.md), spoken as Simple Viz does: pairing asks in this
+    # window, tables carry the app's own figures, changes are announced, and refused or revoked apps get nothing.
+    refused = Link(suite_dir)
+    hello(refused, "Not Simple Viz")
+    s.wait("//*[@role='dialog' and contains(.,'Allow “Not Simple Viz” to read your budget?')]")
+    s.click("//*[@role='dialog']//button[.='Don’t allow']")
+    r = refused.recv()
+    assert not r["ok"] and r["error"]["code"] == "denied", r
+    assert refused.closed(), "a refused app's connection stayed open"
+    viz = Link(suite_dir)
+    hello(viz)
+    s.wait("//*[@role='dialog']//dd[contains(.,'python')]")  # the program that asked
+    s.shot("05c-suite-pair")
+    s.click("//*[@role='dialog']//button[.='Allow']")
+    r = viz.recv()
+    assert r["ok"] and r["result"]["profileLabel"] == "Demo data" and len(r["result"]["token"]) >= 43, r
+    token = r["result"]["token"]
+    names = {t["name"] for t in viz.request("describe")["result"]["datasets"]}
+    assert {"transactions", "pending_transactions", "accounts", "categories", "budgets", "networth"} <= names, names
+    t = viz.request("read", dataset="transactions", offset=0, limit=50000)["result"]
+    assert t["total"] == len(t["rows"]), t["total"]
+    cols = [c["name"] for c in t["columns"]]
+    month = datetime.date.today().strftime("%Y-%m-")
+    cents = sum(row[cols.index("spending")] for row in t["rows"] if row[cols.index("date")].startswith(month))
+    assert f"${cents / 100:,.2f}" == before, (cents, before)  # Overview's figure, to the cent
+    assert viz.request("read", dataset="pending_transactions", offset=0, limit=100)["result"]["total"] >= 3
+    assert viz.request("subscribe", datasets=["transactions"])["ok"]
+    s.click(pending_card + "//button[@role='radio' and .='Only posted']")
+    e = viz.wait_event("changed")
+    assert list(e["datasets"]) == ["transactions"], e
+    assert viz.request("read", dataset="transactions", offset=0, limit=1)["result"]["fingerprint"] == e["datasets"]["transactions"]
+    s.click(pending_card + "//button[@role='radio' and .='Pending and posted']")
+    viz.wait_event("changed")
+    print("suite: paired, read", t["total"], "transactions, change events ok")
+    # Garbage closes the connection; requests before hello, unknown tokens and locked profiles are refused.
+    junk = Link(suite_dir)
+    junk.send_raw(b"\xff\xff\xff\xff")
+    assert junk.closed(), "garbage frame accepted"
+    early = Link(suite_dir)
+    assert early.request("read", dataset="transactions", offset=0, limit=10)["error"]["code"] == "unauthorized"
+    stranger = Link(suite_dir)
+    hello(stranger, token="x" * 43)
+    assert stranger.recv()["error"]["code"] == "unauthorized"
+    again = Link(suite_dir)
+    hello(again, token=token)
+    r = again.recv()
+    assert r["ok"] and "token" not in r["result"], r  # a paired app reconnects without asking
+    elsewhere = Link(suite_dir)
+    hello(elsewhere, token=token, profile_id="00000000-0000-0000-0000-000000000000")
+    assert elsewhere.recv()["error"]["code"] == "other_profile"
+    # Settings lists it with what it did; Disconnect closes its connections and voids its token.
+    s.click("//nav//button[contains(.,'Overview')]")
+    s.click("//nav//button[contains(.,'Settings')]")
+    apps = "//section[.//h2[.='Connected apps']]"
+    s.click(apps + "//summary[.='Activity']")
+    s.wait(apps + "//li[contains(.,'Simple Viz · read transactions')]")
+    s.wait(apps + "//li[contains(.,'Not Simple Viz · hello') and contains(.,'(refused)')]")
+    s.click(apps + "//div[.//p[.='Simple Viz']]/div/button[.='Disconnect']")
+    viz.wait_event("revoked")
+    again.wait_event("revoked")
+    assert viz.closed() and again.closed()
+    revoked = Link(suite_dir)
+    hello(revoked, token=token)
+    assert revoked.recv()["error"]["code"] == "unauthorized"
+    s.wait(apps + "//p[contains(.,'No apps are connected')]")
+    no_error_toast("suite link")
+
     # Backup, then restore it: password-checked, integrity-checked, data reloaded.
     s.click("//button[.='Back up…']")
     s.type_into("//div[@role='dialog']//label[contains(.,'Backup password')]//input", "e2e backup pw")
@@ -330,6 +399,9 @@ try:
     s.wait("//h1[contains(.,'Simple Budget is locked')]")
     assert not s.els("//section[@aria-label='Spending this month']"), "data still in the DOM after lock"
     s.shot("07-locked")
+    locked = Link(suite_dir)
+    hello(locked)
+    assert locked.recv()["error"]["code"] == "locked", "a locked profile answered"
     s.type_into("//input[@type='password']", "wrong password!")
     s.click("//button[@type='submit']")
     s.wait("//*[@role='alert' and contains(.,'incorrect')]")

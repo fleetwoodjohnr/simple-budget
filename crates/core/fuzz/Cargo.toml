@@ -30,4 +30,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "suite"
+path = "fuzz_targets/suite.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

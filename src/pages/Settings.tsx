@@ -5,7 +5,7 @@ import { lock, refreshInfo, reload, set, setPref, toast, useApp, openData } from
 import { BIO_NAME, PROFILE_LABEL } from '../app/Lock'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 import { api, errorMessage } from '../lib/ipc'
-import type { AppConfig, BackupInfo, BackupSchedule } from '../lib/types'
+import type { AppConfig, BackupInfo, BackupSchedule, SuiteClient, SuiteLogEntry } from '../lib/types'
 import { type PendingPrefs, dateLabel, today as todayFn } from '../lib/finance'
 import { Btn, Field, Modal, Segmented, Switch, inputCls } from '../ui'
 import { Card, Page } from '../ui/page'
@@ -372,6 +372,52 @@ function LiveQuotes() {
   )
 }
 
+/** Apps paired through the Simple Suite link (docs/SIMPLE_SUITE_LINK.md), and what they did. */
+function ConnectedApps() {
+  const [clients, setClients] = useState<SuiteClient[] | null>(null)
+  const [log, setLog] = useState<SuiteLogEntry[] | null>(null)
+  const load = () => {
+    api.suiteClients().then(setClients, () => setClients([]))
+    if (log) void api.suiteLog().then(setLog)
+  }
+  useEffect(load, [])
+  const active = (clients ?? []).filter((c) => !c.revokedAt)
+  const when = (t: string | null) => (t ? dateLabel(t.slice(0, 10), true) : 'never')
+  const revoke = (c: SuiteClient) =>
+    api.suiteRevoke(c.id).then(
+      () => (toast(`${c.name} is disconnected.`, 'success'), load()),
+      (e) => toast(errorMessage(e), 'error'),
+    )
+  return (
+    <Card title="Connected apps">
+      <p className="mb-3 text-[12.5px] leading-relaxed text-text-2">
+        Apps you allowed to read this profile’s data, like Simple Viz for building dashboards. They connect only on this computer, while Simple Budget is open and unlocked, and never see your bank sign-ins.
+      </p>
+      {clients && !active.length && <p className="text-[13px] text-text-2">No apps are connected. To connect Simple Viz, choose Connect → Simple Budget in it.</p>}
+      {active.map((c) => (
+        <Row key={c.id} title={c.name} text={`${c.scopes.includes('dashboards') ? 'Reads your data and publishes dashboards' : 'Reads your data'} · allowed ${when(c.createdAt)} · last used ${when(c.lastUsedAt)}`}>
+          <Btn onClick={() => void revoke(c)}>Disconnect</Btn>
+        </Row>
+      ))}
+      <details className="mt-3" onToggle={(e) => e.currentTarget.open && void api.suiteLog().then(setLog)}>
+        <summary className="cursor-pointer text-[12.5px] font-medium text-text-2">Activity</summary>
+        {log && !log.length && <p className="mt-2 text-[12.5px] text-text-2">Nothing yet.</p>}
+        {!!log?.length && (
+          <ul className="mt-2 max-h-56 overflow-y-auto text-[12px]">
+            {log.map((l, i) => (
+              <li key={i} className={l.ok ? 'text-text-2' : 'text-danger'}>
+                {new Date(l.at).toLocaleString()} · {l.client} · {l.op}
+                {l.detail ? ` ${l.detail}` : ''}
+                {l.ok ? '' : ' (refused)'}
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+    </Card>
+  )
+}
+
 export function Settings() {
   const info = useApp((s) => s.info!)
   return (
@@ -379,6 +425,7 @@ export function Settings() {
       <div className="flex max-w-[760px] flex-col gap-3">
         <ConnectionsCard />
         <PendingCard />
+        <ConnectedApps />
         <LiveQuotes />
         <Card title="Organizing">
           <div className="flex flex-wrap gap-2">

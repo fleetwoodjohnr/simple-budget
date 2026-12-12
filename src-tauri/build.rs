@@ -115,6 +115,12 @@ const COMMANDS: &[&str] = &[
     "import_cancel",
     "update_check",
     "update_install",
+    "suite_reply",
+    "suite_pair_answer",
+    "suite_changed",
+    "suite_clients",
+    "suite_revoke",
+    "suite_log",
 ];
 
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.

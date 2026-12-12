@@ -3,6 +3,7 @@
 
 mod commands;
 mod state;
+mod suite;
 mod vault;
 
 use simple_budget_core::paths::AppPaths;
@@ -24,6 +25,11 @@ fn main() {
     }
     builder
         .manage(state::AppState::new(paths, updater))
+        .manage(suite::Suite::default())
+        .setup(|app| {
+            suite::start(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::set_config,
@@ -136,7 +142,18 @@ fn main() {
             commands::plaid::open_help,
             commands::update::update_check,
             commands::update::update_install,
+            suite::commands::suite_reply,
+            suite::commands::suite_pair_answer,
+            suite::commands::suite_changed,
+            suite::commands::suite_clients,
+            suite::commands::suite_revoke,
+            suite::commands::suite_log,
         ])
-        .run(context)
-        .unwrap_or_else(|e| fatal("cannot start the user interface", e));
+        .build(context)
+        .unwrap_or_else(|e| fatal("cannot start the user interface", e))
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                suite::stop(app);
+            }
+        });
 }
