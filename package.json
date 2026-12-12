@@ -17,6 +17,7 @@
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "simple-viz-to-budget-core": "file:../simple-viz-to-budget-core",
     "zustand": "^5.0.16"
   },
   "devDependencies": {
