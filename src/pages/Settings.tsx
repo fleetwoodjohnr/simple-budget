@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { KeyRound, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { lock, refreshInfo, reload, set, toast, useApp, openData } from '../app/store'
+import { lock, refreshInfo, reload, set, setPref, toast, useApp, openData } from '../app/store'
 import { BIO_NAME, PROFILE_LABEL } from '../app/Lock'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 import { api, errorMessage } from '../lib/ipc'
 import type { AppConfig, BackupInfo, BackupSchedule } from '../lib/types'
-import { dateLabel, today as todayFn } from '../lib/finance'
+import { type PendingPrefs, dateLabel, today as todayFn } from '../lib/finance'
 import { Btn, Field, Modal, Segmented, Switch, inputCls } from '../ui'
 import { Card, Page } from '../ui/page'
 import { ConnectionsCard } from '../app/bank'
@@ -268,6 +268,36 @@ function Profiles() {
   )
 }
 
+function PendingCard() {
+  const p = useApp((s) => s.data!.pending)
+  // Saved, then reloaded: every total, budget and dashboard recalculates from the new choice.
+  const save = (next: Partial<PendingPrefs>) => void setPref('pending', { ...p, ...next }).then(reload)
+  return (
+    <Card title="Pending transactions">
+      <Row title="Count in totals" text="Pending transactions are your bank’s not-yet-final charges and deposits. Counting them shows spending and budgets as soon as you spend. Bank balances are never changed either way.">
+        <Segmented
+          label="Count in totals"
+          value={p.include ? 'all' : 'posted'}
+          onChange={(v) => save({ include: v === 'all' })}
+          options={[
+            { value: 'all', label: 'Pending and posted' },
+            { value: 'posted', label: 'Only posted' },
+          ]}
+        />
+      </Row>
+      <Row title="Mark pending transactions" text="A “Pending” label in the transaction list.">
+        <Switch label="Mark pending transactions" checked={p.badges} onChange={(badges) => save({ badges })} />
+      </Row>
+      <Row title="List pending transactions first" text="Pending transactions as a group above the rest of the list.">
+        <Switch label="List pending transactions first" checked={p.separate} onChange={(separate) => save({ separate })} />
+      </Row>
+      <Row title="Match posted transactions to pending ones" text="When the bank posts a pending transaction, it takes the pending one’s place with your category, notes, tags and splits, at the final amount. Off: posted transactions arrive as new ones, without your edits.">
+        <Switch label="Match posted transactions to pending ones" checked={p.reconcile} onChange={(reconcile) => save({ reconcile })} />
+      </Row>
+    </Card>
+  )
+}
+
 function Appearance() {
   const [theme, setTheme] = useState<ThemePref>(storedTheme())
   return (
@@ -348,6 +378,7 @@ export function Settings() {
     <Page title="Settings">
       <div className="flex max-w-[760px] flex-col gap-3">
         <ConnectionsCard />
+        <PendingCard />
         <LiveQuotes />
         <Card title="Organizing">
           <div className="flex flex-wrap gap-2">

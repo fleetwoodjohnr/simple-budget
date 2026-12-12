@@ -6,7 +6,7 @@ import { api } from '../lib/ipc'
 import * as F from '../lib/finance'
 import { formatMoney, parseMoney, toDecimal } from '../lib/money'
 import { ACCOUNT_GROUPS, accountLabel } from '../lib/names'
-import type { Account, AccountType, Facts } from '../lib/types'
+import type { Account, AccountType } from '../lib/types'
 import { Btn, Field, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Modal, IconBtn, Switch, cx, inputCls } from '../ui'
 import { Card, Empty, Page } from '../ui/page'
 import { connectBank } from '../app/bank'
@@ -24,20 +24,6 @@ export function balanceNote(a: Account) {
 const SYNCED_TIP = 'The balance your bank last reported through Plaid, fetched at this time. Banks update it about once a day.'
 
 /** Pending transactions per account: how many and their total. */
-function pendingByAccount(f: Facts) {
-  const out = new Map<string, { n: number; sum: number }>()
-  const seen = new Set<number>()
-  for (let i = 0; i < f.date.length; i++) {
-    if (!(f.flags[i] & F.PENDING)) continue
-    const e = out.get(f.account[i]) ?? { n: 0, sum: 0 }
-    // Split lines share a transaction: count it once, add every line.
-    if (!seen.has(f.txn[i])) (seen.add(f.txn[i]), e.n++)
-    e.sum += f.amount[i]
-    out.set(f.account[i], e)
-  }
-  return out
-}
-
 export function AddAccount({ onClose, kind: initialKind = 'depository' }: { onClose: () => void; kind?: AccountType }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<AccountType>(initialKind)
@@ -168,8 +154,8 @@ type Edit = { kind: 'add' } | { kind: 'balance' | 'rename' | 'delete'; a: Accoun
 
 export function Accounts() {
   const accounts = useApp((s) => s.data!.accounts)
-  const facts = useApp((s) => s.data!.facts)
-  const pending = useMemo(() => pendingByAccount(facts), [facts])
+  const facts = useApp((s) => s.data!.rawFacts)
+  const pending = useMemo(() => F.pendingByAccount(facts), [facts])
   const profile = useApp((s) => s.profile)
   const [edit, setEdit] = useState<Edit>(null)
   const [showHidden, setShowHidden] = useState(false)
@@ -234,6 +220,11 @@ export function Accounts() {
                         <button type="button" className="text-[11.5px] font-medium text-accent-ink hover:underline" onClick={() => showTransactions({ sort: 'date', desc: true, accounts: [a.id], status: 'pending' })}>
                           {pending.get(a.id)!.n} pending · {formatMoney(pending.get(a.id)!.sum, { sign: 'always' })}
                         </button>
+                      )}
+                      {pending.has(a.id) && a.balanceCurrent !== null && (
+                        <p className="text-[11.5px] text-text-3" title="An estimate: the bank’s posted balance with the pending transactions applied. Banks usually leave pending transactions out of the posted balance. Net worth uses the bank’s balance.">
+                          ≈ {formatMoney(F.projectedBalance(a, a.balanceCurrent, pending.get(a.id)!.sum))} {F.isLiability(a.kind) ? 'owed, projected' : 'projected'}
+                        </p>
                       )}
                     </div>
                     <Menu>

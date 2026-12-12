@@ -199,6 +199,33 @@ mod tests {
     }
 
     #[test]
+    fn pending_transfers_are_never_spending() {
+        // Pending legs aren't matched (banks often post them days apart); the bank's transfer category
+        // keeps them out of spending meanwhile, and they're matched once posted.
+        let (_d, mut conn) = crate::db::test_db();
+        let leg = |pid: &str, acc: &str, amount: i64, pending: bool| crate::ingest::IngestTxn {
+            pending,
+            ..t(pid, acc, "2026-03-02", amount, "ONLINE TRANSFER", Some("TRANSFER_OUT_ACCOUNT_TRANSFER"))
+        };
+        let b = |added| IngestBatch {
+            source: "plaid".into(),
+            accounts: vec![acct("chk", "depository", 0), acct("sav", "depository", 0)],
+            added,
+            ..Default::default()
+        };
+        apply(&mut conn, &b(vec![leg("out-p", "chk", -50_000, true)])).unwrap();
+        assert_eq!(spending(&conn), 0);
+        let mut posted = leg("out", "chk", -50_000, false);
+        posted.pending_provider_id = Some("out-p".into());
+        let mut into = leg("in", "sav", 50_000, false);
+        into.provider_category = Some("TRANSFER_IN_ACCOUNT_TRANSFER".into());
+        apply(&mut conn, &IngestBatch { removed: vec!["out-p".into()], ..b(vec![posted, into]) }).unwrap();
+        assert_eq!(spending(&conn), 0);
+        let groups: i64 = conn.query_row("SELECT count(DISTINCT transfer_group) FROM txn WHERE deleted = 0", [], |r| r.get(0)).unwrap();
+        assert_eq!(groups, 1, "matched once posted");
+    }
+
+    #[test]
     fn card_purchase_plus_payment_is_spent_once() {
         let (_d, mut conn) = crate::db::test_db();
         let b = IngestBatch {

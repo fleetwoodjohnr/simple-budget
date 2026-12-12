@@ -2,6 +2,22 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+* **Pending transactions, start to finish.** A posted transaction now takes its pending one's place,
+  with your category, notes and tags, even when the bank posts it in a later sync than the one that
+  dropped the pending record; before, those edits could be lost. When the bank doesn't say which
+  pending record a posted one replaces, a careful match (same account and merchant, within a week,
+  a tip's worth of difference, no other candidate) does it.
+* **Canceled holds stay on record**: Transactions → **Canceled** lists pending transactions the bank
+  dropped. They don't count anywhere.
+* **Settings → Pending transactions**: count only posted transactions, hide the Pending label, list
+  pending transactions first, or turn matching off. On a pending transaction, **Leave out of budgets
+  until it posts**.
+* **Accounts shows a projected balance** beside the bank's posted and available balances: the
+  posted balance with pending transactions applied, labelled as an estimate.
+* Opening a profile upgrades its database (schema 2), keeping a copy of it first.
+
 ## 0.3.0 (2026-12-11)
 
 * **The `.deb` and `.rpm` packages update themselves.** Settings → Updates → **Install** downloads the

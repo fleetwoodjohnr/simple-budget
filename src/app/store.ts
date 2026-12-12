@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { type PendingPrefs, effectiveFacts, pendingPrefs } from '../lib/finance'
 import { api, errorMessage } from '../lib/ipc'
 import type * as T from '../lib/types'
 
@@ -25,7 +26,11 @@ export interface Data {
   accounts: T.Account[]
   categories: T.Category[]
   merchants: T.Merchant[]
+  /** What totals read: the pending preference applied (finance.ts effectiveFacts). */
   facts: T.Facts
+  /** Every fact as the backend sent it: pending sums and status filters. */
+  rawFacts: T.Facts
+  pending: PendingPrefs
   balances: T.Balances
   tags: T.Tag[]
   recurring: T.Recurring[]
@@ -181,7 +186,13 @@ export async function reload() {
       api.getNotifications(),
       api.getSettings(),
     ])
-    set((s) => ({ data: { accounts, categories, merchants, facts, balances, tags, recurring, holdings, invTxns, debtTerms, notifications, prefs, version: (s.data?.version ?? 0) + 1 } }))
+    const pending = pendingPrefs(prefs['pref.pending'])
+    set((s) => ({
+      data: {
+        accounts, categories, merchants, facts: effectiveFacts(facts, pending), rawFacts: facts, pending, balances, tags, recurring, holdings, invTxns, debtTerms,
+        notifications, prefs, version: (s.data?.version ?? 0) + 1,
+      },
+    }))
   } catch (e) {
     if ((e as T.CmdError).code === 'locked') {
       set({ phase: 'locked', data: null })

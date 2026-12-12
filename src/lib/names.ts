@@ -47,6 +47,9 @@ export const ACCOUNT_GROUPS: { kind: Account['kind'][]; label: string }[] = [
 
 export const accountLabel = (a: Account) => [a.institution, a.mask && `••${a.mask}`].filter(Boolean).join(' · ')
 
+/** Why the bank's record of a transaction went away (Transactions → Canceled). */
+export const END_LABEL: Record<'canceled' | 'replaced' | 'removed', string> = { canceled: 'Canceled', replaced: 'Replaced', removed: 'Removed' }
+
 export const KIND_LABEL: Record<TxnKind, string> = {
   income: 'Income',
   expense: 'Expense',

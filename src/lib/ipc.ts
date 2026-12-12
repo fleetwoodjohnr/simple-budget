@@ -81,6 +81,7 @@ export const api = {
   setMerchant: (ids: Ids, name: string | null) => call<void>('set_merchant', { ids, name }),
   setNotes: (id: number, notes: string) => call<void>('set_notes', { id, notes }),
   setExcluded: (ids: Ids, excluded: boolean) => call<void>('set_excluded', { ids, excluded }),
+  setHoldExcluded: (ids: Ids, hold: boolean) => call<void>('set_hold_excluded', { ids, hold }),
   setTags: (ids: Ids, add: Ids, remove: Ids) => call<void>('set_tags', { ids, add, remove }),
   createTag: (name: string, color: string | null = null) => call<number>('create_tag', { name, color }),
   deleteTag: (id: number) => call<void>('delete_tag', { id }),

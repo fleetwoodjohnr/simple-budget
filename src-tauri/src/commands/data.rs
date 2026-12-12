@@ -51,6 +51,7 @@ commands! {
     set_merchant(ids: Vec<i64>, name: Option<String>) -> () = |c| edit::set_merchant(c, &ids, name.as_deref());
     set_notes(id: i64, notes: String) -> () = |c| edit::set_notes(c, id, &notes);
     set_excluded(ids: Vec<i64>, excluded: bool) -> () = |c| edit::set_excluded(c, &ids, excluded);
+    set_hold_excluded(ids: Vec<i64>, hold: bool) -> () = |c| edit::set_hold_excluded(c, &ids, hold);
     set_tags(ids: Vec<i64>, add: Vec<i64>, remove: Vec<i64>) -> () = |c| edit::set_tags(c, &ids, &add, &remove);
     create_tag(name: String, color: Option<String>) -> i64 = |c| edit::create_tag(c, &name, color.as_deref());
     delete_tag(id: i64) -> () = |c| edit::delete_tag(c, id);

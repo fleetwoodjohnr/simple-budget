@@ -39,6 +39,7 @@ const COMMANDS: &[&str] = &[
     "set_merchant",
     "set_notes",
     "set_excluded",
+    "set_hold_excluded",
     "set_tags",
     "create_tag",
     "delete_tag",

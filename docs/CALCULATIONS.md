@@ -93,7 +93,29 @@ A split replaces its transaction in every total. Each line counts in its own cat
 
 ## Pending transactions
 
-Pending transactions count as soon as they appear. When the bank posts one, the posted record takes its place, keeping your category, notes, tags, splits and receipts. A pending transaction the bank drops disappears.
+Pending transactions count as soon as they appear, in every total: spending, income, categories, budgets, cash flow, forecasts, reports and dashboards. A $100 pending purchase is $100 of spending at once.
+
+- **Posting.** When the bank posts one, the posted record takes the pending one's place, keeping your category, notes, tags, splits and receipts. Its final amount replaces the pending amount: a $50 restaurant charge that posts as $60 with the tip is $60, never $110. This holds when the bank posts it in a later sync than the one that dropped the pending record.
+- **Matching.** Plaid names the pending record a posted one replaces, and that is what is used. When it doesn't, a posted record takes a pending one's place only when all of these hold:
+  - the bank dropped the pending one in the same sync;
+  - they're in the same account;
+  - they're at the same merchant, as the bank described both;
+  - the posted date is 0 to 7 days after the pending one;
+  - the amount is between 10% less and 30% more;
+  - there's no other candidate on either side.
+
+  A matching amount or name alone never merges two transactions.
+- **Canceled.** A pending transaction the bank drops (an expired hold, a reversed authorization) stops counting everywhere, and budgets get the money back. It stays on record under Transactions → Canceled.
+- **What the bank said is kept.** Each transaction remembers the bank's own status (pending, posted, canceled) apart from how Simple Budget counts it. Syncing the same transactions again never adds a copy.
+- **Balances.** Bank balances are shown exactly as the bank reports them: the posted balance and the available balance. Pending transactions never change either, and net worth uses the bank's balance. Accounts also shows each account's pending total, and a **projected** balance (the posted balance with pending transactions applied), labelled as an estimate.
+- **Your choices** (Settings → Pending transactions):
+  - count only posted transactions instead;
+  - turn off the Pending label;
+  - list pending transactions first;
+  - turn off matching, so posted records arrive as new transactions without your edits.
+
+  On a single pending transaction, **Leave out of budgets until it posts** keeps a hold that will change (a gas station or hotel deposit) out of budgets. It still counts in spending and reports, and counts in budgets again once posted.
+- **Transfers.** A pending transfer between your own accounts isn't matched until both sides post. Meanwhile the bank's transfer category keeps it out of spending.
 
 ## Budgets
 

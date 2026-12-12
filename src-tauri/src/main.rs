@@ -60,6 +60,7 @@ fn main() {
             commands::data::set_merchant,
             commands::data::set_notes,
             commands::data::set_excluded,
+            commands::data::set_hold_excluded,
             commands::data::set_tags,
             commands::data::create_tag,
             commands::data::delete_tag,

@@ -116,7 +116,7 @@ pub fn merchants(conn: &Connection) -> Result<Vec<MerchantView>> {
 }
 
 /// Every split line as parallel columns (compact for 100k+ rows). Dates are `YYYY-MM-DD` strings,
-/// `flags` bit 1 = pending, bit 2 = excluded.
+/// `flags`: 1 = pending, 2 = excluded, 4 = left out of budgets while pending.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Facts {
@@ -134,7 +134,7 @@ pub struct Facts {
 pub fn facts(conn: &Connection) -> Result<Facts> {
     let mut st = conn.prepare(
         "SELECT f.txn_id, f.date, f.account_id, f.merchant_id, f.category_id, f.amount, f.kind, f.pending, f.excluded,
-                COALESCE((SELECT group_concat(tag_id) FROM txn_tag WHERE txn_id = f.txn_id), '')
+                COALESCE((SELECT group_concat(tag_id) FROM txn_tag WHERE txn_id = f.txn_id), ''), f.hold
          FROM fact f ORDER BY f.date",
     )?;
     let mut out = Facts::default();
@@ -147,7 +147,7 @@ pub fn facts(conn: &Connection) -> Result<Facts> {
         out.category.push(r.get(4)?);
         out.amount.push(r.get(5)?);
         out.kind.push(r.get(6)?);
-        out.flags.push(u8::from(r.get::<_, bool>(7)?) | (u8::from(r.get::<_, bool>(8)?) << 1));
+        out.flags.push(u8::from(r.get::<_, bool>(7)?) | (u8::from(r.get::<_, bool>(8)?) << 1) | (u8::from(r.get::<_, bool>(10)?) << 2));
         out.tags.push(r.get(9)?);
     }
     Ok(out)
@@ -187,9 +187,11 @@ pub struct TxnQuery {
     pub max_amount: Option<i64>,
     /// uncategorized | uncertain | duplicate | transfer | split | any
     pub review: Option<String>,
-    /// pending | posted
+    /// pending | posted | canceled (pending ones the bank dropped, and posted ones it withdrew)
     pub status: Option<String>,
     pub include_deleted: bool,
+    /// Pending transactions first, as a group of their own (Settings → Pending transactions).
+    pub pending_first: bool,
     pub sort: Option<String>,
     pub desc: bool,
     pub offset: i64,
@@ -211,6 +213,9 @@ pub struct TxnRow {
     pub kind: String,
     pub kind_source: String,
     pub pending: bool,
+    /// Why the bank's record went away: canceled | replaced | removed (only on rows no longer counted).
+    pub end_reason: Option<String>,
+    pub hold_excluded: bool,
     pub notes: Option<String>,
     pub review: Option<String>,
     pub transfer_status: Option<String>,
@@ -232,7 +237,8 @@ pub struct TxnPage {
 
 /// Builds the WHERE clause for a transaction query. Every value is a bound parameter.
 pub fn txn_where(q: &TxnQuery) -> (String, Vec<Box<dyn ToSql>>) {
-    let mut w: Vec<String> = vec![if q.include_deleted { "1=1".into() } else { "t.deleted = 0".into() }];
+    let canceled = q.status.as_deref() == Some("canceled");
+    let mut w: Vec<String> = vec![if q.include_deleted || canceled { "1=1".into() } else { "t.deleted = 0".into() }];
     let mut p: Vec<Box<dyn ToSql>> = Vec::new();
     let mut list = |w: &mut Vec<String>, col: &str, vals: Vec<Box<dyn ToSql>>| {
         if !vals.is_empty() {
@@ -281,6 +287,7 @@ pub fn txn_where(q: &TxnQuery) -> (String, Vec<Box<dyn ToSql>>) {
     match q.status.as_deref() {
         Some("pending") => w.push("t.pending = 1".into()),
         Some("posted") => w.push("t.pending = 0".into()),
+        Some("canceled") => w.push("t.deleted = 1 AND t.end_reason IS NOT NULL".into()),
         _ => {}
     }
     match q.review.as_deref() {
@@ -318,8 +325,9 @@ pub fn transactions(conn: &Connection, q: &TxnQuery) -> Result<TxnPage> {
                 t.pending, t.notes, t.review, t.transfer_status, t.excluded, t.manual,
                 COALESCE((SELECT group_concat(tag_id) FROM txn_tag WHERE txn_id = t.id), ''),
                 (SELECT count(*) FROM split WHERE txn_id = t.id), (SELECT count(*) FROM attachment WHERE txn_id = t.id),
-                r.description, r.provider_category
-         {from} WHERE {where_sql} ORDER BY {order} {dir}, t.id {dir} LIMIT {limit} OFFSET {}",
+                r.description, r.provider_category, t.end_reason, t.hold_excluded
+         {from} WHERE {where_sql} ORDER BY {}{order} {dir}, t.id {dir} LIMIT {limit} OFFSET {}",
+        if q.pending_first { "t.pending DESC, " } else { "" },
         q.offset.max(0)
     );
     let mut st = conn.prepare(&sql)?;
@@ -348,6 +356,8 @@ pub fn transactions(conn: &Connection, q: &TxnQuery) -> Result<TxnPage> {
             attachments: r.get(19)?,
             original: r.get(20)?,
             provider_category: r.get(21)?,
+            end_reason: r.get(22)?,
+            hold_excluded: r.get(23)?,
         })
     })?;
     Ok(TxnPage { total, sum, rows: rows.collect::<rusqlite::Result<_>>()? })
@@ -603,12 +613,27 @@ mod tests {
             ..Default::default()
         };
         apply(&mut conn, &batch).unwrap();
-        let q = |status: Option<&str>| {
-            let r = transactions(&conn, &TxnQuery { status: status.map(Into::into), limit: 50, ..Default::default() }).unwrap();
+        let q = |conn: &Connection, status: Option<&str>| {
+            let r = transactions(conn, &TxnQuery { status: status.map(Into::into), limit: 50, ..Default::default() }).unwrap();
             r.rows.iter().map(|r| (r.description.clone(), r.pending)).collect::<Vec<_>>()
         };
-        assert_eq!(q(Some("pending")), [("COFFEE".to_string(), true)]);
-        assert_eq!(q(Some("posted")), [("RENT".to_string(), false)]);
-        assert_eq!(q(None).len(), 2);
+        assert_eq!(q(&conn, Some("pending")), [("COFFEE".to_string(), true)]);
+        assert_eq!(q(&conn, Some("posted")), [("RENT".to_string(), false)]);
+        assert_eq!(q(&conn, None).len(), 2);
+        assert!(q(&conn, Some("canceled")).is_empty());
+
+        // A hold left out of budgets is flagged in the facts (bit 4) only while pending.
+        conn.execute("UPDATE txn SET hold_excluded = 1", []).unwrap();
+        let f = facts(&conn).unwrap();
+        let flag = |d: &str| f.flags[f.date.iter().position(|x| x == d).unwrap()];
+        assert_eq!((flag("2026-12-10"), flag("2026-12-01")), (1 | 4, 0));
+
+        // The bank drops the pending one: it leaves the list and the facts, and shows under "canceled".
+        apply(&mut conn, &IngestBatch { source: "plaid".into(), removed: vec!["p1".into()], ..Default::default() }).unwrap();
+        assert_eq!(q(&conn, None), [("RENT".to_string(), false)]);
+        assert_eq!(q(&conn, Some("canceled")), [("COFFEE".to_string(), true)]);
+        assert_eq!(facts(&conn).unwrap().txn.len(), 1);
+        let r = transactions(&conn, &TxnQuery { status: Some("canceled".into()), limit: 5, ..Default::default() }).unwrap();
+        assert_eq!(r.rows[0].end_reason.as_deref(), Some("canceled"));
     }
 }

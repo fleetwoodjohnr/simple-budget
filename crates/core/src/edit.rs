@@ -211,6 +211,16 @@ pub fn set_excluded(conn: &Connection, ids: &[i64], excluded: bool) -> Result<()
     Ok(())
 }
 
+/// "Leave out of budgets while pending": counts again once the bank posts it.
+pub fn set_hold_excluded(conn: &Connection, ids: &[i64], hold: bool) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    for id in ids {
+        tx.execute("UPDATE txn SET hold_excluded = ?2 WHERE id = ?1", params![id, hold])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 pub fn set_tags(conn: &Connection, ids: &[i64], add: &[i64], remove: &[i64]) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     for id in ids {

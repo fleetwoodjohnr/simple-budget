@@ -10,7 +10,7 @@ use crate::{Error, Result};
 pub mod categories;
 
 /// Forward-only migrations; `PRAGMA user_version` is the number applied.
-const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_init.sql"), include_str!("../../migrations/0002_pending.sql")];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -172,15 +172,43 @@ mod tests {
         assert_eq!(n, 1);
         let version = |c: &Connection| c.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap();
         // A failing migration leaves the schema version and data as they were, with a backup taken.
-        let bad = [MIGRATIONS[0], "CREATE TABLE extra(x); THIS IS NOT SQL;"];
+        let bad: Vec<&str> = MIGRATIONS.iter().copied().chain(["CREATE TABLE extra(x); THIS IS NOT SQL;"]).collect();
         assert!(migrate_with(&conn, dir.path(), &bad).is_err());
-        assert_eq!(version(&conn), 1);
+        assert_eq!(version(&conn), SCHEMA_VERSION);
         assert!(conn.prepare("SELECT * FROM extra").is_err(), "the partial migration rolled back");
         let backups: Vec<_> = std::fs::read_dir(dir.path().join("backups")).unwrap().collect();
         assert_eq!(backups.len(), 1);
-        let good = [MIGRATIONS[0], "CREATE TABLE extra(x);"];
+        let good: Vec<&str> = MIGRATIONS.iter().copied().chain(["CREATE TABLE extra(x);"]).collect();
         migrate_with(&conn, dir.path(), &good).unwrap();
-        assert_eq!(version(&conn), 2);
+        assert_eq!(version(&conn), SCHEMA_VERSION + 1);
+    }
+
+    #[test]
+    fn pending_migration_keeps_data_and_records_why_rows_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = connect(Some(&db_path(dir.path()))).unwrap();
+        conn.execute_batch(&format!("PRAGMA key = \"{}\";", DbKey::random().pragma().as_str())).unwrap();
+        migrate_with(&conn, dir.path(), &MIGRATIONS[..1]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO account(id, source, name, type, created_at) VALUES ('a', 'plaid', 'A', 'depository', 'x');
+             INSERT INTO txn(account_id, date, amount, description, kind, pending, deleted, created_at, updated_at) VALUES
+               ('a', '2026-01-01', -100, 'HOLD', 'expense', 1, 1, 'x', 'x'),
+               ('a', '2026-01-02', -200, 'GONE', 'expense', 0, 1, 'x', 'x'),
+               ('a', '2026-01-03', -300, 'LIVE', 'expense', 1, 0, 'x', 'x');",
+        )
+        .unwrap();
+        migrate_with(&conn, dir.path(), MIGRATIONS).unwrap();
+        let rows: Vec<(String, Option<String>)> = conn
+            .prepare("SELECT description, end_reason FROM txn ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        let reasons: Vec<(&str, Option<&str>)> = rows.iter().map(|(d, r)| (d.as_str(), r.as_deref())).collect();
+        assert_eq!(reasons, [("HOLD", Some("canceled")), ("GONE", Some("removed")), ("LIVE", None)]);
+        let (n, hold): (i64, bool) = conn.query_row("SELECT count(*), max(hold) FROM fact", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((n, hold), (1, false));
     }
 
     #[test]

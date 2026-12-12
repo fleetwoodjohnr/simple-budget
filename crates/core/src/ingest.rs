@@ -5,8 +5,13 @@
 //! * Provider fields (date, amount, description, pending) live in `txn_raw` and are copied to `txn`.
 //! * User fields in `txn` (category, merchant, kind, notes, tags, splits, receipts) survive every sync.
 //! * Pending → posted: when a posted transaction names its `pending_provider_id`, the existing user
-//!   row is re-pointed to the posted record, carrying every override across.
-//! * Removed: the raw record is deleted; a user row still pointing at it is marked `deleted`.
+//!   row is re-pointed to the posted record, carrying every override across, even when the pending
+//!   record was removed by an earlier sync. Without that id, a conservative match (see [`fallback`])
+//!   may do the same; amount or name alone never does.
+//! * Removed: the raw record is kept as a tombstone (`removed_at`); a user row still pointing at it is
+//!   marked `deleted` with an `end_reason` (canceled, replaced or removed) and kept for the record.
+//! * The `pref.pending` setting's `reconcile: false` turns the carry-over off: posted records arrive as
+//!   new rows.
 
 use std::collections::HashSet;
 
@@ -204,25 +209,34 @@ pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
         Ok(tx.query_row("SELECT id FROM account WHERE provider_id = ?1", [pid], |r| r.get(0)).optional()?)
     };
 
+    let reconcile = reconcile_on(tx)?;
+    let removed: HashSet<&str> = batch.removed.iter().map(String::as_str).collect();
+    let mut fresh: Vec<Fresh> = Vec::new();
     let mut touched: HashSet<i64> = HashSet::new();
     for (t, is_modified) in batch.added.iter().map(|t| (t, false)).chain(batch.modified.iter().map(|t| (t, true))) {
         let Some(acc) = account_id(tx, &t.account_provider_id)? else {
             tracing::warn!("skipping a transaction for an unknown account");
             continue;
         };
-        let raw: Option<i64> = tx
-            .query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, t.provider_id], |r| r.get(0))
+        // A tombstone counts too: a provider id that comes back revives its record (an insert would
+        // break the unique key and fail every later sync).
+        let raw: Option<(i64, bool)> = tx
+            .query_row(
+                "SELECT id, removed_at IS NOT NULL FROM txn_raw WHERE source = ?1 AND provider_id = ?2",
+                params![batch.source, t.provider_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()?;
-        if raw.is_some() && batch.skip_existing {
+        if raw.is_some_and(|(_, gone)| !gone) && batch.skip_existing {
             report.duplicates += 1;
             continue;
         }
-        let raw_id = match raw {
+        let raw_id = match raw.map(|(id, _)| id) {
             Some(raw_id) => {
                 tx.execute(
                     "UPDATE txn_raw SET account_id = ?2, date = ?3, authorized_date = ?4, amount = ?5, currency = ?6, description = ?7,
                      merchant_name = ?8, provider_category = ?9, provider_confidence = ?10, payment_channel = ?11, pending = ?12,
-                     pending_provider_id = ?13 WHERE id = ?1",
+                     pending_provider_id = ?13, removed_at = NULL WHERE id = ?1",
                     params![
                         raw_id,
                         acc,
@@ -274,9 +288,11 @@ pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
             }
         };
 
-        // The user row: already linked, or the pending row this posted transaction replaces, or new.
+        // The user row: already linked, or the pending row this posted transaction replaces (even one an
+        // earlier sync removed), or new.
         let mut txn_id: Option<i64> = tx.query_row("SELECT id FROM txn WHERE raw_id = ?1", [raw_id], |r| r.get(0)).optional()?;
         if txn_id.is_none()
+            && reconcile
             && let Some(pending) = &t.pending_provider_id
         {
             txn_id = tx
@@ -292,14 +308,7 @@ pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
         }
         let id = match txn_id {
             Some(id) => {
-                let old_amount: i64 = tx.query_row("SELECT amount FROM txn WHERE id = ?1", [id], |r| r.get(0))?;
-                tx.execute(
-                    "UPDATE txn SET account_id = ?2, date = ?3, amount = ?4, description = ?5, pending = ?6, deleted = 0, updated_at = ?7 WHERE id = ?1",
-                    params![id, acc, t.date, t.amount, t.description, t.pending, now],
-                )?;
-                if old_amount != t.amount {
-                    flag_split_mismatch(tx, id)?;
-                }
+                repost(tx, id, &acc, t, &now)?;
                 id
             }
             None => {
@@ -308,20 +317,54 @@ pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
                      VALUES (?1, ?2, ?3, ?4, ?5, 'expense', ?6, ?7, ?7)",
                     params![raw_id, acc, t.date, t.amount, t.description, t.pending, now],
                 )?;
-                tx.last_insert_rowid()
+                let id = tx.last_insert_rowid();
+                if reconcile && !t.pending && t.pending_provider_id.is_none() && !removed.is_empty() {
+                    fresh.push(Fresh { id, raw_id, account: acc.clone(), t });
+                }
+                id
             }
         };
         touched.insert(id);
     }
 
+    for (i, pending_id) in fallback(tx, &batch.source, &fresh, &removed)? {
+        let f = &fresh[i];
+        // The new row was made a moment ago and holds nothing of the user's: the pending row takes its place.
+        tx.execute("DELETE FROM txn WHERE id = ?1", [f.id])?;
+        tx.execute("UPDATE txn SET raw_id = ?2 WHERE id = ?1", params![pending_id, f.raw_id])?;
+        repost(tx, pending_id, &f.account, f.t, &now)?;
+        touched.remove(&f.id);
+        touched.insert(pending_id);
+    }
+
     for pid in &batch.removed {
-        let raw: Option<i64> = tx
-            .query_row("SELECT id FROM txn_raw WHERE source = ?1 AND provider_id = ?2", params![batch.source, pid], |r| r.get(0))
+        let raw: Option<(i64, bool)> = tx
+            .query_row(
+                "SELECT id, pending FROM txn_raw WHERE source = ?1 AND provider_id = ?2 AND removed_at IS NULL",
+                params![batch.source, pid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()?;
-        let Some(raw_id) = raw else { continue };
-        // A pending row already re-pointed to its posted record no longer references this raw id.
-        tx.execute("UPDATE txn SET deleted = 1, raw_id = NULL, updated_at = ?2 WHERE raw_id = ?1", params![raw_id, now])?;
-        tx.execute("DELETE FROM txn_raw WHERE id = ?1", [raw_id])?;
+        let Some((raw_id, was_pending)) = raw else { continue };
+        // A pending row already re-pointed to its posted record no longer references this raw id. One that
+        // still does was canceled (an expired hold, a reversal), or replaced by a posted record that arrived
+        // as a row of its own (reconciliation off).
+        let replaced: bool = was_pending
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM txn_raw WHERE source = ?1 AND pending_provider_id = ?2 AND removed_at IS NULL)",
+                params![batch.source, pid],
+                |r| r.get(0),
+            )?;
+        let reason = match (was_pending, replaced) {
+            (true, true) => "replaced",
+            (true, false) => "canceled",
+            _ => "removed",
+        };
+        tx.execute(
+            "UPDATE txn SET deleted = 1, end_reason = ?2, updated_at = ?3 WHERE raw_id = ?1 AND deleted = 0",
+            params![raw_id, reason, now],
+        )?;
+        tx.execute("UPDATE txn_raw SET removed_at = ?2 WHERE id = ?1", params![raw_id, now])?;
         report.removed += 1;
     }
 
@@ -372,6 +415,76 @@ pub fn apply_in(tx: &Connection, batch: &IngestBatch) -> Result<IngestReport> {
     crate::categorize::classify(tx, Some(&ids))?;
     crate::transfers::match_transfers(tx, Some(&ids))?;
     Ok(report)
+}
+
+/// A posted transaction that arrived as a new row in this batch, naming no pending record.
+struct Fresh<'a> {
+    id: i64,
+    raw_id: i64,
+    account: String,
+    t: &'a IngestTxn,
+}
+
+/// `pref.pending.reconcile`, on unless the user turned it off.
+fn reconcile_on(conn: &Connection) -> Result<bool> {
+    let v = crate::db::get_setting(conn, "pref.pending")?;
+    Ok(v.and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()).and_then(|v| v.get("reconcile")?.as_bool()).unwrap_or(true))
+}
+
+/// Puts the provider's fields on a user row (and brings it back if it had been removed).
+fn repost(tx: &Connection, id: i64, acc: &str, t: &IngestTxn, now: &str) -> Result<()> {
+    let old_amount: i64 = tx.query_row("SELECT amount FROM txn WHERE id = ?1", [id], |r| r.get(0))?;
+    tx.execute(
+        "UPDATE txn SET account_id = ?2, date = ?3, amount = ?4, description = ?5, pending = ?6, deleted = 0, end_reason = NULL,
+         updated_at = ?7 WHERE id = ?1",
+        params![id, acc, t.date, t.amount, t.description, t.pending, now],
+    )?;
+    if old_amount != t.amount {
+        flag_split_mismatch(tx, id)?;
+    }
+    Ok(())
+}
+
+/// Matches posted transactions that name no pending record to the pending ones the same batch removes.
+/// A pair needs all of: the same account, the same merchant (as the bank described both), a posted date
+/// 0 to 7 days after the pending one, the same sign, an amount from 10% less to 30% more (a tip), and no
+/// other candidate on either side. Returns (index in `fresh`, pending row) pairs.
+fn fallback(tx: &Connection, source: &str, fresh: &[Fresh], removed: &HashSet<&str>) -> Result<Vec<(usize, i64)>> {
+    use std::collections::HashMap;
+    if fresh.is_empty() {
+        return Ok(Vec::new());
+    }
+    let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok();
+    let mut st = tx.prepare_cached(
+        "SELECT t.id, r.provider_id, r.date, r.amount, r.description, r.merchant_name FROM txn_raw r JOIN txn t ON t.raw_id = r.id
+         WHERE r.source = ?1 AND r.account_id = ?2 AND r.pending = 1 AND r.removed_at IS NULL AND t.deleted = 0",
+    )?;
+    let mut by_fresh: HashMap<usize, Vec<i64>> = HashMap::new();
+    let mut by_pending: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, f) in fresh.iter().enumerate() {
+        let posted_merchant = crate::categorize::merchant::resolve(tx, &f.t.description, f.t.merchant_name.as_deref())?;
+        let Some(posted_day) = day(&f.t.date) else { continue };
+        let rows: Vec<(i64, String, String, i64, String, Option<String>)> = st
+            .query_map(params![source, f.account], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (pending_id, pid, date, amount, desc, merchant) in rows {
+            let (p, q) = (amount.unsigned_abs(), f.t.amount.unsigned_abs());
+            let close = amount.signum() == f.t.amount.signum() && 10 * q >= 9 * p && 10 * q <= 13 * p;
+            let soon = day(&date).is_some_and(|d| (0..=7).contains(&(posted_day - d).num_days()));
+            if !removed.contains(pid.as_str()) || !close || !soon || posted_merchant.is_none() {
+                continue;
+            }
+            if crate::categorize::merchant::resolve(tx, &desc, merchant.as_deref())? != posted_merchant {
+                continue;
+            }
+            by_fresh.entry(i).or_default().push(pending_id);
+            by_pending.entry(pending_id).or_default().push(i);
+        }
+    }
+    let mut pairs: Vec<(usize, i64)> =
+        by_fresh.into_iter().filter_map(|(f, ps)| (ps.len() == 1 && by_pending[&ps[0]].len() == 1).then(|| (f, ps[0]))).collect();
+    pairs.sort_unstable();
+    Ok(pairs)
 }
 
 /// Marks a split transaction whose parts no longer add up to its amount (e.g. a tip posted later).
@@ -486,6 +599,193 @@ pub(crate) mod tests {
         let accounts: i64 = conn.query_row("SELECT count(*) FROM account", [], |r| r.get(0)).unwrap();
         assert_eq!(accounts, 2);
         assert_eq!(before, after, "nothing from the failed batch was written");
+    }
+
+    fn pending(pid: &str, acc: &str, date: &str, amount: i64, desc: &str) -> IngestTxn {
+        IngestTxn { pending: true, ..t(pid, acc, date, amount, desc, None) }
+    }
+
+    fn posted(pid: &str, acc: &str, date: &str, amount: i64, desc: &str, replaces: Option<&str>) -> IngestTxn {
+        IngestTxn { pending_provider_id: replaces.map(Into::into), ..t(pid, acc, date, amount, desc, None) }
+    }
+
+    /// What every total adds up: the fact view's amounts (all of these tests are purchases).
+    fn counted(conn: &Connection) -> i64 {
+        conn.query_row("SELECT COALESCE(SUM(amount), 0) FROM fact WHERE excluded = 0", [], |r| r.get(0)).unwrap()
+    }
+
+    /// (id, amount, pending, notes) of every transaction still counted.
+    fn live(conn: &Connection) -> Vec<(i64, i64, bool, Option<String>)> {
+        conn.prepare("SELECT id, amount, pending, notes FROM txn WHERE deleted = 0 ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    }
+
+    fn note(conn: &Connection, id: i64, text: &str) {
+        conn.execute("UPDATE txn SET notes = ?2 WHERE id = ?1", params![id, text]).unwrap();
+    }
+
+    #[test]
+    fn a_pending_purchase_counts_at_once_and_once_posted() {
+        let (_d, mut conn) = crate::db::test_db();
+        apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -10_000, "BEST BUY 1")], vec![], vec![])).unwrap();
+        assert_eq!(counted(&conn), -10_000, "$100 pending is $100 spent");
+        // Bank balances are stored exactly as the bank reported them; pending rows never adjust them.
+        let bal: i64 = conn.query_row("SELECT balance_current FROM account WHERE provider_id = 'card'", [], |r| r.get(0)).unwrap();
+        assert_eq!(bal, 5_000);
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-02", -10_000, "BEST BUY 1", Some("p1"))], vec![], vec!["p1"])).unwrap();
+        assert_eq!(counted(&conn), -10_000, "posted at $100 is still $100");
+        assert_eq!(live(&conn).len(), 1);
+    }
+
+    #[test]
+    fn a_tip_posting_in_a_later_sync_replaces_the_pending_amount_and_keeps_edits() {
+        let (_d, mut conn) = crate::db::test_db();
+        apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -5_000, "BLUE DOOR CAFE")], vec![], vec![])).unwrap();
+        let id = live(&conn)[0].0;
+        note(&conn, id, "birthday dinner");
+        conn.execute("INSERT INTO tag(name) VALUES ('family')", []).unwrap();
+        conn.execute("INSERT INTO txn_tag(txn_id, tag_id) SELECT ?1, id FROM tag", [id]).unwrap();
+        assert_eq!(counted(&conn), -5_000);
+
+        // Plaid drops the pending record in one sync...
+        apply(&mut conn, &batch(vec![], vec![], vec!["p1"])).unwrap();
+        assert_eq!(counted(&conn), 0);
+        let reason: String = conn.query_row("SELECT end_reason FROM txn WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(reason, "canceled");
+        // ...and posts it, with the tip, in the next.
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-03", -6_000, "BLUE DOOR CAFE", Some("p1"))], vec![], vec![])).unwrap();
+        assert_eq!(counted(&conn), -6_000, "$60, never $110");
+        assert_eq!(live(&conn), [(id, -6_000, false, Some("birthday dinner".into()))]);
+        let tags: i64 = conn.query_row("SELECT count(*) FROM txn_tag WHERE txn_id = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(tags, 1, "tags stay");
+    }
+
+    #[test]
+    fn a_canceled_hold_leaves_the_totals_and_stays_on_record() {
+        let (_d, mut conn) = crate::db::test_db();
+        apply(&mut conn, &batch(vec![pending("h1", "chk", "2026-03-01", -7_500, "SHELL OIL 9")], vec![], vec![])).unwrap();
+        assert_eq!(counted(&conn), -7_500);
+        let r = apply(&mut conn, &batch(vec![], vec![], vec!["h1"])).unwrap();
+        assert_eq!((r.removed, counted(&conn)), (1, 0));
+        let (deleted, reason, tomb): (bool, String, bool) = conn
+            .query_row("SELECT t.deleted, t.end_reason, r.removed_at IS NOT NULL FROM txn t JOIN txn_raw r ON r.id = t.raw_id", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((deleted, reason.as_str(), tomb), (true, "canceled", true));
+        // Removing it again changes nothing.
+        assert_eq!(apply(&mut conn, &batch(vec![], vec![], vec!["h1"])).unwrap().removed, 0);
+    }
+
+    #[test]
+    fn syncing_the_same_update_again_adds_nothing() {
+        let (_d, mut conn) = crate::db::test_db();
+        let b = batch(
+            vec![pending("p1", "card", "2026-03-01", -1_000, "A"), posted("t2", "card", "2026-03-01", -2_000, "B", None)],
+            vec![],
+            vec![],
+        );
+        for _ in 0..3 {
+            apply(&mut conn, &b).unwrap();
+        }
+        let b2 = batch(vec![posted("t1", "card", "2026-03-02", -1_000, "A", Some("p1"))], vec![], vec!["p1"]);
+        for _ in 0..3 {
+            apply(&mut conn, &b2).unwrap();
+        }
+        assert_eq!((live(&conn).len(), counted(&conn)), (2, -3_000));
+    }
+
+    #[test]
+    fn a_removed_id_that_comes_back_revives_its_row() {
+        let (_d, mut conn) = crate::db::test_db();
+        apply(&mut conn, &batch(vec![posted("t1", "chk", "2026-03-01", -1_000, "GYM", None)], vec![], vec![])).unwrap();
+        let id = live(&conn)[0].0;
+        note(&conn, id, "monthly");
+        apply(&mut conn, &batch(vec![], vec![], vec!["t1"])).unwrap();
+        assert!(live(&conn).is_empty());
+        apply(&mut conn, &batch(vec![posted("t1", "chk", "2026-03-01", -1_000, "GYM", None)], vec![], vec![])).unwrap();
+        assert_eq!(live(&conn), [(id, -1_000, false, Some("monthly".into()))]);
+    }
+
+    #[test]
+    fn reconciliation_works_after_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = crate::keys::DbKey::random();
+        let id = {
+            let mut conn = crate::db::open(dir.path(), &key).unwrap();
+            apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -5_000, "CAFE")], vec![], vec![])).unwrap();
+            let id = live(&conn)[0].0;
+            note(&conn, id, "kept");
+            id
+        };
+        let mut conn = crate::db::open(dir.path(), &key).unwrap();
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-02", -5_500, "CAFE", Some("p1"))], vec![], vec!["p1"])).unwrap();
+        assert_eq!(live(&conn), [(id, -5_500, false, Some("kept".into()))]);
+    }
+
+    #[test]
+    fn without_a_pending_id_a_unique_close_match_takes_the_pending_rows_place() {
+        let (_d, mut conn) = crate::db::test_db();
+        apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -5_000, "BLUE DOOR CAFE")], vec![], vec![])).unwrap();
+        let id = live(&conn)[0].0;
+        note(&conn, id, "with Sam");
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-03", -6_000, "BLUE DOOR CAFE", None)], vec![], vec!["p1"])).unwrap();
+        assert_eq!(live(&conn), [(id, -6_000, false, Some("with Sam".into()))]);
+    }
+
+    #[test]
+    fn amount_or_name_alone_never_merges() {
+        let (_d, mut conn) = crate::db::test_db();
+        let ids = |conn: &Connection| live(conn).into_iter().map(|r| r.0).collect::<Vec<_>>();
+        // Same amount, another merchant.
+        apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -5_000, "BLUE DOOR CAFE")], vec![], vec![])).unwrap();
+        let first = ids(&conn);
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-02", -5_000, "HARDWARE STORE", None)], vec![], vec!["p1"])).unwrap();
+        assert_ne!(ids(&conn), first);
+        assert_eq!(counted(&conn), -5_000);
+        // Same merchant, far more than a tip.
+        apply(&mut conn, &batch(vec![pending("p2", "card", "2026-03-05", -1_000, "BLUE DOOR CAFE")], vec![], vec![])).unwrap();
+        let p2: i64 = conn
+            .query_row("SELECT t.id FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = 'p2'", [], |r| r.get(0))
+            .unwrap();
+        apply(&mut conn, &batch(vec![posted("t2", "card", "2026-03-06", -9_000, "BLUE DOOR CAFE", None)], vec![], vec!["p2"])).unwrap();
+        assert!(!ids(&conn).contains(&p2));
+        // Two pending candidates for one posted record: neither is chosen.
+        apply(
+            &mut conn,
+            &batch(
+                vec![pending("p3", "card", "2026-03-10", -2_000, "TACO PLACE"), pending("p4", "card", "2026-03-10", -2_100, "TACO PLACE")],
+                vec![],
+                vec![],
+            ),
+        )
+        .unwrap();
+        let id_of = |conn: &Connection, pid: &str| -> i64 {
+            conn.query_row("SELECT t.id FROM txn t JOIN txn_raw r ON r.id = t.raw_id WHERE r.provider_id = ?1", [pid], |r| r.get(0))
+                .unwrap()
+        };
+        let (p3, p4) = (id_of(&conn, "p3"), id_of(&conn, "p4"));
+        apply(&mut conn, &batch(vec![posted("t3", "card", "2026-03-11", -2_050, "TACO PLACE", None)], vec![], vec!["p3", "p4"])).unwrap();
+        let now = ids(&conn);
+        assert!(!now.contains(&p3) && !now.contains(&p4), "both pending rows are canceled, neither adopted");
+        assert!(now.contains(&id_of(&conn, "t3")), "the posted record is a row of its own");
+    }
+
+    #[test]
+    fn with_reconciliation_off_a_posted_record_is_a_new_row() {
+        let (_d, mut conn) = crate::db::test_db();
+        crate::db::set_setting(&conn, "pref.pending", r#"{"include":true,"reconcile":false}"#).unwrap();
+        apply(&mut conn, &batch(vec![pending("p1", "card", "2026-03-01", -5_000, "CAFE")], vec![], vec![])).unwrap();
+        let id = live(&conn)[0].0;
+        apply(&mut conn, &batch(vec![posted("t1", "card", "2026-03-02", -6_000, "CAFE", Some("p1"))], vec![], vec!["p1"])).unwrap();
+        let rows = live(&conn);
+        assert_eq!((rows.len(), rows[0].0 != id, counted(&conn)), (1, true, -6_000));
+        let reason: String = conn.query_row("SELECT end_reason FROM txn WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(reason, "replaced");
     }
 
     #[test]

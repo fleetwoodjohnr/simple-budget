@@ -86,7 +86,8 @@ export interface Merchant {
   count: number
 }
 
-/** Parallel columns, one entry per split line. flags: bit 1 pending, bit 2 excluded. tags: comma list of ids. */
+/** Parallel columns, one entry per split line. flags: 1 pending, 2 excluded, 4 pending and left out of
+ *  budgets (finance.ts). tags: comma list of ids. */
 export interface Facts {
   txn: number[]
   date: string[]
@@ -131,8 +132,9 @@ export interface TxnQuery {
   minAmount?: number
   maxAmount?: number
   review?: string
-  status?: 'pending' | 'posted'
+  status?: 'pending' | 'posted' | 'canceled'
   includeDeleted?: boolean
+  pendingFirst?: boolean
   sort?: 'date' | 'amount' | 'merchant' | 'description' | 'category' | 'account'
   desc?: boolean
   offset?: number
@@ -152,6 +154,9 @@ export interface TxnRow {
   kind: TxnKind
   kindSource: string
   pending: boolean
+  /** Why the bank's record went away (rows no longer counted): canceled, replaced or removed. */
+  endReason: 'canceled' | 'replaced' | 'removed' | null
+  holdExcluded: boolean
   notes: string | null
   review: string | null
   transferStatus: string | null
@@ -496,3 +501,4 @@ export interface LinkedVisual {
   fileName: string
   visual: import('./visual').Visual
 }
+

@@ -13,6 +13,12 @@ import type { Scope, TxnRow } from '../lib/types'
 import { Btn, Field, IconBtn, Modal, Switch, cx, inputCls } from '../ui'
 import { Amount } from '../ui/page'
 
+const END_TEXT: Record<'canceled' | 'replaced' | 'removed', string> = {
+  canceled: 'Canceled by the bank, not counted',
+  replaced: 'Replaced by its posted record, not counted',
+  removed: 'Removed by the bank, not counted',
+}
+
 const REVIEW: Record<string, string> = {
   uncategorized: 'No category yet.',
   uncertain: 'The category is a guess.',
@@ -46,7 +52,7 @@ export function TxnDrawer({ row: r, close }: { row: TxnRow; close: () => void })
           <p className="truncate text-[15px] font-semibold">{r.merchant ?? r.description}</p>
           <p className="mt-0.5 text-[12px] text-text-2">
             {dateLabel(r.date, true)} · {account?.name ?? 'Unknown account'}
-            {r.pending && ' · Pending'}
+            {r.endReason ? ` · ${END_TEXT[r.endReason]}` : r.pending && ' · Pending'}
           </p>
         </div>
         <Amount cents={r.amount} className="text-[17px] font-semibold" />
@@ -162,6 +168,15 @@ export function TxnDrawer({ row: r, close }: { row: TxnRow; close: () => void })
           Leave out of reports and budgets
           <Switch checked={r.excluded} onChange={(v) => void mutate(() => api.setExcluded([r.id], v))} label="Exclude" />
         </label>
+        {r.pending && !r.endReason && (
+          <label className="mt-2 flex items-center justify-between gap-3 text-[13px]">
+            <span>
+              Leave out of budgets until it posts
+              <span className="block text-[11.5px] text-text-3">For a hold that will change, like a gas station or hotel deposit. It still counts in spending and reports.</span>
+            </span>
+            <Switch checked={r.holdExcluded} onChange={(v) => void mutate(() => api.setHoldExcluded([r.id], v))} label="Leave out of budgets until it posts" />
+          </label>
+        )}
       </Section>
 
       {r.manual && (

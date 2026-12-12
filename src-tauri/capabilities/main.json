@@ -39,6 +39,7 @@
     "allow-set-merchant",
     "allow-set-notes",
     "allow-set-excluded",
+    "allow-set-hold-excluded",
     "allow-set-tags",
     "allow-create-tag",
     "allow-delete-tag",

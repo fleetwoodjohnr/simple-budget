@@ -12,8 +12,60 @@ export const INCOME_KINDS: ReadonlySet<TxnKind> = new Set(['income'])
 /** Facts.flags bits. */
 export const PENDING = 1
 export const EXCLUDED = 2
+/** Pending, and the user left it out of budgets until it posts. Only budgets read this bit. */
+export const HOLD = 4
+
+/** How pending transactions count (Settings → Pending transactions, the `pref.pending` setting). */
+export interface PendingPrefs {
+  /** Count pending transactions in every total; off: only posted ones. */
+  include: boolean
+  /** Mark pending transactions in lists. */
+  badges: boolean
+  /** List pending transactions in a group of their own, above the rest. */
+  separate: boolean
+  /** Carry a pending transaction's edits over to its posted record (read by the backend on sync). */
+  reconcile: boolean
+}
+export const PENDING_DEFAULTS: PendingPrefs = { include: true, badges: true, separate: false, reconcile: true }
+
+export function pendingPrefs(raw: string | undefined): PendingPrefs {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : {}
+    const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+    const b = (k: keyof PendingPrefs) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : PENDING_DEFAULTS[k])
+    return { include: b('include'), badges: b('badges'), separate: b('separate'), reconcile: b('reconcile') }
+  } catch {
+    return PENDING_DEFAULTS
+  }
+}
+
+/** The facts every total reads. With "only posted" chosen, pending rows are left out the way excluded
+ *  ones are; they keep their PENDING bit, so pending sums and status filters still see them. */
+export function effectiveFacts(f: Facts, p: Pick<PendingPrefs, 'include'>): Facts {
+  return p.include ? f : { ...f, flags: f.flags.map((x) => (x & PENDING ? x | EXCLUDED : x)) }
+}
+
+/** Each account's pending transactions: how many, and their total (split lines added up). */
+export function pendingByAccount(f: Facts) {
+  const out = new Map<string, { n: number; sum: number }>()
+  const seen = new Set<number>()
+  for (let i = 0; i < f.date.length; i++) {
+    if (!(f.flags[i] & PENDING)) continue
+    const e = out.get(f.account[i]) ?? { n: 0, sum: 0 }
+    // Split lines share a transaction: count it once, add every line.
+    if (!seen.has(f.txn[i])) (seen.add(f.txn[i]), e.n++)
+    e.sum += f.amount[i]
+    out.set(f.account[i], e)
+  }
+  return out
+}
 
 export const isLiability = (t: AccountType) => t === 'credit' || t === 'loan'
+
+/** An estimate: the bank's posted balance with its pending transactions applied (banks usually leave
+ *  them out of it). For a card or loan, the amount owed: a pending purchase (negative) raises it. The
+ *  bank's own figures are never changed; this is shown beside them, labelled as projected. */
+export const projectedBalance = (a: Pick<Account, 'kind'>, posted: number, pendingSum: number) => (isLiability(a.kind) ? posted - pendingSum : posted + pendingSum)
 /** A balance in net-worth terms: liabilities (stored as amount owed) count negative. */
 export const signedBalance = (a: Pick<Account, 'kind'>, balance: number) => (isLiability(a.kind) ? -balance : balance)
 

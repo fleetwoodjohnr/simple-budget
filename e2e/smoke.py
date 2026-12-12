@@ -2,7 +2,7 @@
 import sys, time
 from wd import Session, ENTER, ESCAPE
 
-import json, os
+import datetime, json, os
 app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
 s = Session(app, shots)
 PW = "correct horse battery"
@@ -262,6 +262,36 @@ try:
     # Debug builds have no signing key, so no updater: the card says so instead of offering checks.
     s.wait("//section[.//h2[.='Updates']]//p[contains(.,'set up in this build')]")
     s.shot("05-settings")
+
+    # Pending transactions (the demo card's last two days) count until the user picks "Only posted";
+    # they stay listed under Pending either way, and switching back restores the total.
+    kpi = "//section[@aria-label='Spending this month']//p[starts-with(.,'$')]"
+    # WebDriver's visible text is empty for the KPI figure; its text content is what the page shows.
+    kpi_text = lambda: s.wait(kpi) and s.js("return document.evaluate(arguments[0], document, null, XPathResult.STRING_TYPE, null).stringValue", kpi)
+    pending_card = "//section[.//h2[.='Pending transactions']]"
+    s.click("//nav//button[contains(.,'Overview')]")
+    before = kpi_text()
+    assert before.startswith('$'), before
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.click(pending_card + "//button[@role='radio' and .='Only posted']")
+    s.wait(pending_card + "//button[@role='radio' and .='Only posted' and @aria-checked='true']")
+    s.click("//nav//button[contains(.,'Overview')]")
+    if datetime.date.today().day > 1:  # on the 1st, yesterday's pending charges belong to last month
+        s.wait(f"{kpi}[.!='{before}']")
+    print("pending: spending this month", before, "->", kpi_text(), "with only posted counted")
+    s.click("//nav//button[contains(.,'Transactions')]")
+    s.click("//button[@role='radio' and .='Pending']")
+    s.wait("//div[@role='row']//span[.='Pending']")
+    s.shot("05b-pending-only-posted")
+    s.click("//button[@role='radio' and .='All']")
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.click(pending_card + "//button[@role='radio' and .='Pending and posted']")
+    s.wait(pending_card + "//button[@role='radio' and .='Pending and posted' and @aria-checked='true']")
+    s.click("//nav//button[contains(.,'Overview')]")
+    s.wait(f"{kpi}[.='{before}']")
+    no_error_toast("pending preference")
+    s.click("//nav//button[contains(.,'Settings')]")
+    s.wait("//h1[.='Settings']")
 
     # Backup, then restore it: password-checked, integrity-checked, data reloaded.
     s.click("//button[.='Back up…']")

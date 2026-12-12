@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Budget, type Line, OTHER, actuals, parseBudget, periodAt, recommend, shiftPeriod, status } from './budget'
-import { totals } from './finance'
+import { HOLD, PENDING, totals } from './finance'
 import type { Facts, TxnKind } from './types'
 
 // [date, account, amount, kind, category, merchant]
@@ -79,6 +79,15 @@ describe('budget lines', () => {
     expect(m.get(OTHER)).toBe(1_500) // shopping net of the refund
     const sum = [...m.values()].reduce((a, b) => a + b, 0)
     expect(sum).toBe(totals(f, { from: p.start, to: p.end }).spending)
+  })
+
+  it('a pending hold left out of budgets leaves the budget only while it is pending', () => {
+    const lines = [line('food', { category: 1 }, 30_000)]
+    const held = { ...f, flags: f.flags.map((x, i) => (i === 1 ? PENDING | HOLD : x)) }
+    expect(actuals(held, lines, cats, [p])[0].get('food')).toBe(10_000) // restaurants' $40 hold is out
+    expect(totals(held, { from: p.start, to: p.end }).spending).toBe(totals(f, { from: p.start, to: p.end }).spending)
+    // Posted: the backend reports no HOLD bit any more, so it counts again.
+    expect(actuals(f, lines, cats, [p])[0].get('food')).toBe(14_000)
   })
 
   it('progress mid-period: expected pace, projection, daily allowance; fixed bills', () => {

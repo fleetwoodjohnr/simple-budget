@@ -1,7 +1,7 @@
 // Budgets: periods, which line each transaction counts toward, rollover, progress, recommendations.
 // Spending is counted exactly as in finance.ts (see docs/CALCULATIONS.md, "Budgets").
 
-import { EXCLUDED, INCOME_KINDS, SPENDING_KINDS, addDays, addMonths, monthStart, parseDate } from './finance'
+import { EXCLUDED, HOLD, INCOME_KINDS, SPENDING_KINDS, addDays, addMonths, monthStart, parseDate } from './finance'
 import { formatMoney } from './money'
 import type { Category, Facts, Frequency } from './types'
 
@@ -186,7 +186,7 @@ function scan(f: Facts, lines: Line[], categories: Pick<Category, 'id' | 'parent
   for (let i = i0; i < f.date.length; i++) {
     const d = f.date[i]
     if (sorted && d > to) break
-    if (d < from || d > to || f.flags[i] & EXCLUDED || !SPENDING_KINDS.has(f.kind[i])) continue
+    if (d < from || d > to || f.flags[i] & (EXCLUDED | HOLD) || !SPENDING_KINDS.has(f.kind[i])) continue
     let lo = 0
     let hi = periods.length - 1
     while (lo < hi) {

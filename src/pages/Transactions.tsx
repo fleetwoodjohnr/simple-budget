@@ -8,7 +8,7 @@ import { mutate, set, useApp } from '../app/store'
 import { AccountSelect, CategorySelect, KindSelect } from '../app/pickers'
 import { api } from '../lib/ipc'
 import { dateLabel } from '../lib/finance'
-import { categoryIndex, KIND_LABEL } from '../lib/names'
+import { categoryIndex, END_LABEL, KIND_LABEL } from '../lib/names'
 import type { TxnKind, TxnQuery, TxnRow } from '../lib/types'
 import { Btn, IconBtn, Segmented, Tip, cx, inputCls } from '../ui'
 import { Amount } from '../ui/page'
@@ -43,7 +43,8 @@ export function Transactions() {
     return () => clearTimeout(t)
   }, [search])
 
-  const key = JSON.stringify(f) + '#' + version
+  const pendingPrefs = useApp((s) => s.data!.pending)
+  const key = JSON.stringify(f) + '#' + version + (pendingPrefs.separate ? '#p' : '')
   const cache = useRef<{ key: string; pages: Map<number, TxnRow[]> }>({ key: '', pages: new Map() })
   const inflight = useRef(new Set<string>())
   const keyRef = useRef(key)
@@ -54,7 +55,7 @@ export function Transactions() {
     if (inflight.current.has(id)) return
     inflight.current.add(id)
     api
-      .getTransactions({ ...f, offset: p * PAGE, limit: PAGE })
+      .getTransactions({ ...f, pendingFirst: pendingPrefs.separate && !f.status, offset: p * PAGE, limit: PAGE })
       .then((r) => {
         if (keyRef.current !== key) return
         // The first page of a new query replaces what was shown, so nothing flickers in between.
@@ -145,11 +146,13 @@ export function Transactions() {
           <h1 className="mr-3 text-[22px] font-semibold tracking-[-0.015em]">Transactions</h1>
           <Segmented
             label="Show"
-            value={f.review ? 'review' : f.status === 'pending' ? 'pending' : 'all'}
-            onChange={(v) => setF({ ...f, review: v === 'review' ? 'any' : undefined, status: v === 'pending' ? 'pending' : undefined })}
+            value={f.review ? 'review' : f.status === 'pending' || f.status === 'posted' || f.status === 'canceled' ? f.status : 'all'}
+            onChange={(v) => setF({ ...f, review: v === 'review' ? 'any' : undefined, status: v === 'pending' || v === 'posted' || v === 'canceled' ? v : undefined })}
             options={[
               { value: 'all', label: 'All' },
               { value: 'pending', label: 'Pending' },
+              { value: 'posted', label: 'Posted' },
+              { value: 'canceled', label: 'Canceled' },
               { value: 'review', label: 'Needs review' },
             ]}
           />
@@ -227,7 +230,9 @@ export function Transactions() {
               <p className="mx-auto max-w-[520px] px-4 py-10 text-center text-[13px] text-text-2">
                 {f.status === 'pending'
                   ? 'No pending transactions. Not every bank sends pending transactions through Plaid, and Plaid checks your bank for new ones a few times a day, so a purchase can show up at your bank first.'
-                  : filtered
+                  : f.status === 'canceled'
+                    ? 'Nothing canceled. Pending transactions your bank drops (an expired hold, a reversed charge) are listed here, kept for the record. They don’t count in any total.'
+                    : filtered
                     ? 'No transactions match these filters.'
                     : 'No transactions yet. Connect a bank, import a file or add one by hand.'}
               </p>
@@ -244,7 +249,11 @@ export function Transactions() {
                       <span className="tabular text-text-2">{dateLabel(r.date, !sameYear(r.date))}</span>
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="max-w-full shrink-0 truncate font-medium">{r.merchant ?? r.description}</span>
-                        {r.pending && <span className="shrink-0 self-center rounded bg-warn/15 px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-text-2">Pending</span>}
+                        {r.endReason ? (
+                          <span className="shrink-0 self-center rounded bg-hover px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-text-3">{END_LABEL[r.endReason]}</span>
+                        ) : (
+                          r.pending && pendingPrefs.badges && <span className="shrink-0 self-center rounded bg-warn/15 px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-text-2">Pending</span>
+                        )}
                         {r.merchant && <span className="min-w-0 truncate text-[12px] text-text-3">{r.description}</span>}
                       </span>
                       <span className="flex min-w-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
