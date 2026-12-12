@@ -30,7 +30,10 @@ xvfb=$!
 driver=
 trap '[ -z "$driver" ] || kill -TERM "-$driver" || true; kill "$xvfb" || true' EXIT
 while [ ! -s "$fix/display" ]; do sleep 0.2; done
-env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$fix/display")" HOME="$fix/home" SIMPLE_BUDGET_HOME="$fix/home/sb" SIMPLE_SUITE_DIR="$fix/suite" SIMPLE_BUDGET_E2E_PICK="$PWD/e2e/bank.csv" SIMPLE_BUDGET_E2E_VISUAL="$PWD/tests/fixtures/svisual/ok-viz-published.svisual" SIMPLE_BUDGET_E2E_SAVE="$fix/saved" SIMPLE_BUDGET_E2E_APPS="$fix/apps" SIMPLE_BUDGET_DEMO_SCALE="$scale" GDK_BACKEND=x11 \
+# Its own runtime folder: otherwise the private bus's document portal mounts over the desktop's at
+# /run/user/<uid>/doc (WebKit's sandbox asks for it), and the desktop's portal can exit.
+mkdir -m 700 "$fix/run"
+env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$fix/run" DISPLAY=":$(cat "$fix/display")" HOME="$fix/home" SIMPLE_BUDGET_HOME="$fix/home/sb" SIMPLE_SUITE_DIR="$fix/suite" SIMPLE_BUDGET_E2E_PICK="$PWD/e2e/bank.csv" SIMPLE_BUDGET_E2E_VISUAL="$PWD/tests/fixtures/svisual/ok-viz-published.svisual" SIMPLE_BUDGET_E2E_SAVE="$fix/saved" SIMPLE_BUDGET_E2E_APPS="$fix/apps" SIMPLE_BUDGET_DEMO_SCALE="$scale" GDK_BACKEND=x11 \
   WEBKIT_DISABLE_COMPOSITING_MODE=1 setsid dbus-run-session -- tauri-driver --port 4444 > "$fix/driver.log" 2>&1 &
 driver=$!
 sleep 3
