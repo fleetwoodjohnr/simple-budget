@@ -3,7 +3,8 @@ import sys, time
 from wd import Session, ENTER, ESCAPE
 from suite_client import Link, hello
 
-import datetime, json, os
+import datetime
+import re, json, os
 app, shots, saved = sys.argv[1], sys.argv[2], sys.argv[3]
 suite_dir = os.path.join(os.path.dirname(shots), "suite")  # SIMPLE_SUITE_DIR in run.sh
 s = Session(app, shots)
@@ -314,6 +315,17 @@ try:
     token = r["result"]["token"]
     names = {t["name"] for t in viz.request("describe")["result"]["datasets"]}
     assert {"transactions", "pending_transactions", "accounts", "categories", "budgets", "networth"} <= names, names
+    # Every table, read from demo data, keeps the contract Simple Viz checks (docs/SIMPLE_SUITE_LINK.md).
+    kinds = {"BIGINT": int, "DECIMAL(18,2)": int, "BOOLEAN": bool, "VARCHAR": str, "DATE": str, "DOUBLE": (int, float)}
+    for name in sorted(names):
+        r = viz.request("read", dataset=name, offset=0, limit=50000)
+        assert r["ok"], (name, r)
+        for c in r["result"]["columns"]:
+            assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", c["name"]) and c["type"] in kinds, (name, c)
+        for row in r["result"]["rows"]:
+            for c, v in zip(r["result"]["columns"], row):
+                ok = v is None or (isinstance(v, kinds[c["type"]]) and (c["type"] == "BOOLEAN" or not isinstance(v, bool)))
+                assert ok and (c["type"] != "DATE" or v is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)), (name, c, v)
     t = viz.request("read", dataset="transactions", offset=0, limit=50000)["result"]
     assert t["total"] == len(t["rows"]), t["total"]
     cols = [c["name"] for c in t["columns"]]

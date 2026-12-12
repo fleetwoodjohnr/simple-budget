@@ -259,22 +259,42 @@ pub fn check_table(v: &Value) -> Result<()> {
     if cols.is_empty() || cols.len() > 200 || rows.len() > MAX_ROWS {
         return Err(bad("the wrong size"));
     }
+    // The contract in docs/SIMPLE_SUITE_LINK.md, which Simple Viz checks again: identifier names, whole cents.
+    let mut types = Vec::with_capacity(cols.len());
     for c in cols {
-        let ok = c.get("name").and_then(Value::as_str).is_some_and(|n| !n.is_empty() && n.len() <= 200)
-            && c.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|t| ["VARCHAR", "DATE", "BIGINT", "DOUBLE", "BOOLEAN", "DECIMAL(18,2)"].contains(&t));
-        if !ok {
-            return Err(bad("a column has no name or an unknown type"));
+        let name = c.get("name").and_then(Value::as_str).unwrap_or("");
+        let named = (1..=64).contains(&name.len())
+            && !name.starts_with(|ch: char| ch.is_ascii_digit())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        let ty = c.get("type").and_then(Value::as_str).unwrap_or("");
+        if !named || !["VARCHAR", "DATE", "BIGINT", "DOUBLE", "BOOLEAN", "DECIMAL(18,2)"].contains(&ty) {
+            return Err(bad("a column has an invalid name or an unknown type"));
         }
+        types.push(ty);
     }
     for r in rows {
         let r = r.as_array().filter(|r| r.len() == cols.len()).ok_or_else(|| bad("a row doesn't fit the columns"))?;
-        if r.iter().any(|x| x.is_array() || x.is_object()) {
-            return Err(bad("a value isn't a single value"));
+        for (x, ty) in r.iter().zip(&types) {
+            let ok = x.is_null()
+                || match *ty {
+                    "BIGINT" | "DECIMAL(18,2)" => x.is_i64(),
+                    "DOUBLE" => x.is_number(),
+                    "BOOLEAN" => x.is_boolean(),
+                    "DATE" => x.as_str().is_some_and(is_date),
+                    _ => x.is_string(),
+                };
+            if !ok {
+                return Err(bad(&format!("a {ty} value is of the wrong kind")));
+            }
         }
     }
     Ok(())
+}
+
+/// `YYYY-MM-DD`.
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -354,5 +374,11 @@ mod tests {
         assert!(check_table(&json!({"columns":[{"name":"a","type":"BLOB"}],"rows":[]})).is_err());
         assert!(check_table(&json!({"columns":[{"name":"a","type":"BIGINT"}],"rows":[[1, 2]]})).is_err());
         assert!(check_table(&json!({"columns":[{"name":"a","type":"VARCHAR"}],"rows":[[{"x":1}]]})).is_err());
+        // The value contract: whole cents, real booleans, ISO dates, identifier names.
+        assert!(check_table(&json!({"columns":[{"name":"a","type":"DECIMAL(18,2)"}],"rows":[[1.5]]})).is_err());
+        assert!(check_table(&json!({"columns":[{"name":"a","type":"BOOLEAN"}],"rows":[[1]]})).is_err());
+        assert!(check_table(&json!({"columns":[{"name":"a","type":"DATE"}],"rows":[["2026-12"]]})).is_err());
+        assert!(check_table(&json!({"columns":[{"name":"a b","type":"VARCHAR"}],"rows":[]})).is_err());
+        assert!(check_table(&json!({"columns":[{"name":"d","type":"DATE"},{"name":"ok","type":"BOOLEAN"},{"name":"x","type":"DOUBLE"}],"rows":[["2026-12-01",true,0.5]]})).is_ok());
     }
 }

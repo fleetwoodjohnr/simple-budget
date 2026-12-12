@@ -95,6 +95,11 @@ token and closes the app's connections at once, after a `revoked` event.
   point ever touches an amount.
 * **Rows** are arrays in column order. A table is built once per change of the data, so the pages of one read
   agree.
+* **Values** are `null` or the JSON kind of their type: an integer for `BIGINT` and `DECIMAL(18,2)`, `true`/`false`
+  for `BOOLEAN` (never 0/1), a number for `DOUBLE`, a string for `VARCHAR`, and an existing date for `DATE`. Table
+  names are lowercase letters, digits and underscores (at most 60); column names are identifiers (letters, digits and
+  underscores, not starting with a digit, at most 64). Simple Budget refuses to send a table that breaks this, and a
+  reader refuses one it receives: a wrong value fails the read rather than becoming a silent `null`.
 * **`fingerprint`** changes only when the table's rows change.
 * **`schemaHash`** changes only when a table or column is added, removed or retyped.
 * **`calcs`** are the person's calculated fields in Simple Budget's own formula language, for the app to
