@@ -2,7 +2,7 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-12)
 
 * **Pending transactions, start to finish.** A posted transaction now takes its pending one's place,
   with your category, notes and tags, even when the bank posts it in a later sync than the one that
