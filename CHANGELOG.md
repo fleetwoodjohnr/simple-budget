@@ -25,7 +25,8 @@ All notable changes to Simple Budget. Versions follow [Semantic Versioning](http
 * **Dashboards from Simple Viz, shown here by themselves.** Publish a dashboard from Simple Viz and
   it appears under Dashboards (and, if you choose, instead of the Overview dashboard), drawn by
   Simple Budget with your data as it changes: filters, cross-filtering, parameters and pages all
-  work, with Simple Viz closed or uninstalled. Simple Budget checks every dashboard before keeping
+  work, with Simple Viz closed or uninstalled. Both apps draw them with the same engine,
+  simple-viz-to-budget-core 1.0.0 (pinned to its v1.0.0 tag). Simple Budget checks every dashboard before keeping
   it: its queries can only read your budget's tables, never files, the network or settings. Each one
   keeps its history (the latest 50 revisions) with what changed, and **Restore** brings an earlier
   one back. **Edit in Simple Viz** opens it there; publishing from an older copy asks before
