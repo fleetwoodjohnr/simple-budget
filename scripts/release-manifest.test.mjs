@@ -29,8 +29,8 @@ test('signatures: bytes, trusted comment and version all checked', () => {
 
 async function release(root, version) {
   const builds = {
-    'linux-x86_64': ['Simple Budget_x_amd64.AppImage', 'Simple Budget_x_amd64.deb'],
-    'linux-aarch64': ['Simple Budget_x_aarch64.AppImage', 'Simple Budget-x.aarch64.rpm'],
+    'linux-x86_64': ['Simple Budget_x_amd64.AppImage', 'Simple Budget_x_amd64.deb', 'Simple Budget-x.x86_64.rpm'],
+    'linux-aarch64': ['Simple Budget_x_aarch64.AppImage', 'Simple Budget_x_arm64.deb', 'Simple Budget-x.aarch64.rpm'],
     'windows-x86_64': ['Simple Budget_x_x64-setup.exe', 'Simple Budget_x_x64_en-US.msi', 'Simple Budget_x_x64_portable.zip'],
     'windows-aarch64': ['Simple Budget_x_arm64-setup.exe'],
     'darwin-universal': ['Simple Budget.app.tar.gz', 'Simple Budget_x_universal.dmg'],
@@ -54,11 +54,13 @@ test('feeds cover every platform; beta tags only update the beta feed', async ()
     await manifest(root, 'v0.2.0', 'owner/repo', pub)
     const feed = JSON.parse(await readFile(path.join(root, 'latest.json'), 'utf8'))
     assert.deepEqual(feed, JSON.parse(await readFile(path.join(root, 'beta.json'), 'utf8')))
-    assert.deepEqual(Object.keys(feed.platforms).sort(), ['darwin-aarch64-app', 'darwin-x86_64-app', 'linux-aarch64', 'linux-aarch64-appimage', 'linux-x86_64', 'linux-x86_64-appimage', 'windows-aarch64-nsis', 'windows-x86_64-msi', 'windows-x86_64-nsis'])
+    assert.deepEqual(Object.keys(feed.platforms).sort(), ['darwin-aarch64-app', 'darwin-x86_64-app', 'linux-aarch64', 'linux-aarch64-appimage', 'linux-aarch64-deb', 'linux-aarch64-rpm', 'linux-x86_64', 'linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-aarch64-nsis', 'windows-x86_64-msi', 'windows-x86_64-nsis'])
     assert.equal(feed.platforms['darwin-x86_64-app'].url, feed.platforms['darwin-aarch64-app'].url, 'one universal app')
     assert.match(feed.platforms['windows-aarch64-nsis'].url, /^https:\/\/github\.com\/owner\/repo\/releases\/download\/v0\.2\.0\/windows-aarch64-Simple\.Budget_x_arm64-setup\.exe$/)
     const sums = await readFile(path.join(root, 'SHA256SUMS'), 'utf8')
-    assert.equal(sums.trim().split('\n').length, 10)
+    assert.equal(sums.trim().split('\n').length, 12)
+    assert.match(feed.platforms['linux-x86_64-rpm'].url, /\/linux-x86_64-Simple\.Budget-x\.x86_64\.rpm$/)
+    await access(path.join(root, 'linux-x86_64', 'linux-x86_64-Simple.Budget-x.x86_64.rpm.sig'))
     assert.match(sums, /  darwin-universal-Simple\.Budget_x_universal\.dmg\n/)
     await access(path.join(root, 'linux-x86_64', 'linux-x86_64-Simple.Budget_x_amd64.AppImage.sig'))
     await assert.rejects(manifest(root, 'untrusted tag', 'owner/repo', pub))

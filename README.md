@@ -51,8 +51,8 @@ Download from the [releases page](https://github.com/fleetwoodjohnr/simple-budge
 | Windows 11 ARM64 | `…_arm64-setup.exe` | Yes, after you confirm |
 | macOS (Apple silicon and Intel) | `…_universal.dmg` | Yes, after you confirm |
 | Linux x86_64 / ARM64 | `.AppImage` | Yes, after you confirm |
-| Debian, Ubuntu | `.deb` | No: use the new `.deb` |
-| Fedora, openSUSE | `.rpm` | No: use the new `.rpm` |
+| Debian, Ubuntu | `.deb` | Yes, after you confirm and enter your password (from 0.3.0) |
+| Fedora, openSUSE | `.rpm` | Yes, after you confirm and enter your password (from 0.3.0) |
 | Arch Linux | `.pkg.tar.zst` (and its `PKGBUILD`) | No: pacman |
 
 The installers aren't signed with an OS code-signing certificate:

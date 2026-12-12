@@ -113,7 +113,7 @@ export function UpdatesCard() {
               )}
               {cfg.updatePostponed !== found.version && <Btn variant="ghost" onClick={() => void saveConfig({ updatePostponed: found.version })}>Not now</Btn>}
             </div>
-            {!cannotInstall && <p className="mt-2 text-[12px] text-text-3">Simple Budget locks, keeps a copy of this profile’s data, installs the update and restarts.</p>}
+            {!cannotInstall && <p className="mt-2 text-[12px] text-text-3">Simple Budget locks, keeps a copy of this profile’s data, installs the update and restarts. Your computer may ask for your password to install it.</p>}
           </div>
         )}
         <div className="flex items-center justify-between gap-6 border-t border-border pt-3">

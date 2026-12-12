@@ -34,8 +34,8 @@ async function files(dir) {
 }
 
 // Self-updating installers (signed, in the feed) and packages that are only checksummed.
-const UPDATER = [['.app.tar.gz', 'app'], ['.AppImage', 'appimage'], ['-setup.exe', 'nsis'], ['.msi', 'msi']]
-const PLAIN = ['.deb', '.rpm', '.dmg', '.zip', '.pkg.tar.zst']
+const UPDATER = [['.app.tar.gz', 'app'], ['.AppImage', 'appimage'], ['.deb', 'deb'], ['.rpm', 'rpm'], ['-setup.exe', 'nsis'], ['.msi', 'msi']]
+const PLAIN = ['.dmg', '.zip', '.pkg.tar.zst']
 
 export async function manifest(root, tag, repository, pubkey) {
   if (!/^v\d+\.\d+\.\d+(-beta\.\d+)?$/.test(tag)) throw new Error('Expected a vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-beta.N tag')
@@ -65,7 +65,7 @@ export async function manifest(root, tag, repository, pubkey) {
       const [os, arch] = build.split('-')
       const archs = arch === 'universal' ? ['x86_64', 'aarch64'] : [arch]
       for (const a of archs) {
-        // Plain `linux-<arch>` lets deb, rpm and unpackaged copies learn about a new version.
+        // deb and rpm copies install their own package; plain `linux-<arch>` lets other copies learn about a new version.
         for (const key of [`${os}-${a}-${kind}`, ...(kind === 'appimage' ? [`${os}-${a}`] : [])]) {
           if (platforms[key]) throw new Error(`Duplicate target: ${key}`)
           platforms[key] = { signature, url: `https://github.com/${repository}/releases/download/${tag}/${encodeURIComponent(name)}` }
@@ -75,7 +75,7 @@ export async function manifest(root, tag, repository, pubkey) {
     if (file !== renamed) await rename(file, renamed)
   }
   // Betas have no MSI: WiX needs an all-numeric version.
-  const expected = ['x86_64', 'aarch64'].flatMap((a) => [`linux-${a}-appimage`, `linux-${a}`, `windows-${a}-nsis`, `darwin-${a}-app`]).concat(version.includes('-') ? [] : ['windows-x86_64-msi'])
+  const expected = ['x86_64', 'aarch64'].flatMap((a) => [`linux-${a}-appimage`, `linux-${a}`, `linux-${a}-deb`, `linux-${a}-rpm`, `windows-${a}-nsis`, `darwin-${a}-app`]).concat(version.includes('-') ? [] : ['windows-x86_64-msi'])
   const missing = expected.filter((k) => !platforms[k])
   if (missing.length) throw new Error(`Incomplete targets, missing: ${missing.join(', ')}`)
   if (dmgs !== 1) throw new Error('Expected one macOS disk image')

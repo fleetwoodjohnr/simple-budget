@@ -2,8 +2,13 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0 (2026-12-11)
 
+* **The `.deb` and `.rpm` packages update themselves.** Settings → Updates → **Install** downloads the
+  new package, checks its signature against the release key, and has the system's package manager
+  install it (dnf, zypper or yum; apt-get on Debian and Ubuntu). Your computer asks for your
+  password, then Simple Budget restarts. The update feed now lists the signed packages. Coming from
+  0.2.0 or earlier, install 0.3.0 by hand once: older copies don't install packages.
 * No Flatpak package any more: use the AppImage, `.deb`, `.rpm` or Arch package on Linux.
 
 ## 0.2.0 (2026-12-11)
