@@ -1,17 +1,12 @@
-Simple Viz and Simple Budget now work together live. See the
+Add your dashboards and charts to what you're building in Simple Viz. See the
 [CHANGELOG](https://github.com/fleetwoodjohnr/simple-budget/blob/main/CHANGELOG.md).
 
-* **Dashboards from Simple Viz.** Publish a dashboard from Simple Viz 0.4.0 and it shows under
-  Dashboards (or instead of the Overview dashboard), drawn here with your data as it changes, with
-  its filters, cross-filtering and pages, also with Simple Viz closed. It keeps its history, and
-  **Edit in Simple Viz** opens it there. A `.simpleviz` file shares one without any of your data.
-* **Open in Simple Viz** makes a Simple Viz copy of one of your own dashboards, saying first what
-  doesn't carry over.
-* **Pending transactions** keep your edits when they post, also when the bank posts them in a later
-  sync, and canceled holds stay on record. Settings → Pending transactions has the choices.
-* **`.svisual` files are retired.** Charts already shared that way keep working and say what
-  replaces them; no new ones can be made.
-* Only one Simple Budget runs at a time. Opening a `.simpleviz` file while it runs brings it forward.
+* **Add to the project open in Simple Viz.** Dashboards → More → **Open in Simple Viz…** can now
+  add the dashboard as a new page of the project you have open in Simple Viz, instead of opening a
+  new one.
+* **Simple Viz 0.4.1 can add your dashboards and their charts.** Its **Add from Simple Budget…**
+  lists the dashboards you made here. A chart can be added with its own accounts, categories and
+  dates, and added again with others, to compare two accounts side by side.
 
 **Which file?** Windows: `…_x64-setup.exe` (or `…_arm64-setup.exe`). macOS: `…_universal.dmg`.
 Linux: the `.AppImage`, or the `.deb`, `.rpm` or Arch `.pkg.tar.zst` for your system. To install a

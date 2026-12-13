@@ -2,6 +2,17 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.1 (2026-12-13)
+
+* **Add a dashboard to the project open in Simple Viz.** Dashboards → More → **Open in Simple Viz…**
+  now also offers **Add to the open project**: Simple Viz adds the dashboard as a new page of the
+  project you're working on, instead of opening a new one. Nothing is copied here.
+* **Simple Viz can add your dashboards and their charts.** Its **Add from Simple Budget…** lists
+  the dashboards you made here and their charts. A chart can be added with its own accounts,
+  categories and dates, and added again with others. Two new link requests serve it,
+  `dashboards.native` and `dashboards.convert`, under the `dashboards` permission Simple Viz already
+  has ([docs/SIMPLE_SUITE_LINK.md](docs/SIMPLE_SUITE_LINK.md)).
+
 ## 0.4.0 (2026-12-12)
 
 * **Pending transactions, start to finish.** A posted transaction now takes its pending one's place,
