@@ -101,6 +101,8 @@ export const api = {
   vizState: (id: string, state: T.VizUserState) => call<void>('viz_state', { id, state }),
   vizHome: (id: string | null) => call<void>('viz_home', { id }),
   vizEdit: (id: string) => call<void>('viz_edit', { id }),
+  /** Adds one of this app's dashboards to the project open in Simple Viz. */
+  vizAdd: (id: string) => call<void>('viz_add', { id }),
   /** The .simpleviz file the system opened the app with (once). */
   vizOpened: () => call<{ name: string; text: string } | null>('viz_opened'),
   openLink: (url: string) => call<void>('open_link', { url }),

@@ -30,7 +30,7 @@ async function current(): Promise<Data> {
   throw new Error('Simple Budget is still opening your data. Try again in a moment.')
 }
 
-type Request = { rid: number; op: 'describe' | 'read' | 'validate'; args: { dataset?: string; offset?: number; limit?: number; package?: string } }
+type Request = { rid: number; op: 'describe' | 'read' | 'validate' | 'native' | 'convert'; args: { dataset?: string; offset?: number; limit?: number; package?: string; dashboard?: string; tile?: string | null; filters?: unknown } }
 
 void listen<Request>('suite:request', async ({ payload: { rid, op, args } }) => {
   try {
@@ -43,6 +43,15 @@ void listen<Request>('suite:request', async ({ payload: { rid, op, args } }) => 
       const { pkg, problems, missing } = await checkPackage(String(args.package), describe(ctx).datasets)
       if (missing.length) throw new Error(missingMessage(missing))
       return void (await api.suiteReply(rid, true, { package: JSON.stringify(pkg), problems }))
+    }
+    if (op === 'native' || op === 'convert') {
+      // Simple Viz adding one of these dashboards, or one of their charts, to a project it has open.
+      const { convertNative, nativeList } = await import('../viz/convert')
+      const docs = await api.getDocs<unknown>('dashboard')
+      if (op === 'native') return void (await api.suiteReply(rid, true, nativeList(docs, ctx)))
+      const doc = docs.find((d) => d.id === args.dashboard)
+      if (!doc) throw new Error('Simple Budget has no such dashboard.')
+      return void (await api.suiteReply(rid, true, convertNative(doc, args.tile ?? null, args.filters, ctx.calcs, (await api.appInfo()).version)))
     }
     const name = String(args.dataset)
     const t = read(ctx, name, Number(args.offset) || 0, Number(args.limit) || 0)

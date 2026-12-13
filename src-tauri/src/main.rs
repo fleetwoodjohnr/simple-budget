@@ -88,6 +88,7 @@ fn main() {
             commands::data::viz_state,
             commands::data::viz_home,
             commands::viz::viz_edit,
+            commands::viz::viz_add,
             commands::viz::open_link,
             commands::viz::viz_opened,
             commands::data::delete_doc,

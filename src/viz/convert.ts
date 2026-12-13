@@ -6,9 +6,9 @@ import { ENGINE_VERSION, PACKAGE_FORMAT, PACKAGE_SCHEMA, type DashboardPackage }
 import type { CalcField, Chart, ChartFilter, FieldRef } from "simple-viz-to-budget-core/types/charts";
 import type { DashItem } from "simple-viz-to-budget-core/types/dashboards";
 import { type Node, parse } from "../lib/calc";
-import type { ChartSpec, Dashboard } from "../lib/dashboard";
-import type { CalcDef, Range } from "../lib/query";
-import { type FieldDef, type Source, SOURCES } from "../lib/sources";
+import { type ChartSpec, type Dashboard, parseDashboard } from "../lib/dashboard";
+import { type CalcDef, PRESETS, type Range } from "../lib/query";
+import { type Ctx, type FieldDef, type Source, SOURCES } from "../lib/sources";
 import { columnName as cn } from "../lib/suite";
 
 const TYPES: Record<string, string> = { bar: "bar", stacked: "bar", hbar: "bar", line: "line", area: "area", pie: "pie", donut: "pie", scatter: "scatter", waterfall: "waterfall", treemap: "treemap", heatmap: "heatmap", calendar: "calendar", sankey: "sankey", kpi: "kpi", gauge: "gauge", progress: "gauge", table: "table", pivot: "crosstab", histogram: "histogram" };
@@ -272,4 +272,56 @@ export function nativeToPackage(name: string, d: Dashboard, calcs: CalcDef[], ap
     requires: { source: "simple-budget", tables: tables.map((t) => ({ name: t, columns: [] })) },
   };
   return { pkg, report };
+}
+
+// ---------- "Add from Simple Budget" in Simple Viz (link requests dashboards.native and dashboards.convert) ----------
+
+/** The date choices a chart added to Simple Viz can take (those with an equivalent there). */
+export const RANGES = PRESETS.filter((p) => p.id !== "custom" && p.id !== "next_30" && p.id !== "all");
+
+/** Simple Budget's dashboards with their charts, and the accounts, categories and dates a chart's filters can use. */
+export function nativeList(docs: { id: string; name: string; body: unknown }[], ctx: Pick<Ctx, "accounts" | "categories">) {
+  const dashboards = docs.flatMap((doc) => {
+    const d = parseDashboard(doc.body);
+    return d ? [{ id: doc.id, name: doc.name, charts: d.tiles.flatMap((t) => (t.chart ? [{ id: t.id, title: t.chart.title || "Untitled chart", type: t.chart.type }] : [])) }] : [];
+  });
+  return {
+    dashboards,
+    // As the dashboard's Filters dialog lists them.
+    accounts: [...new Set(ctx.accounts.map((a) => a.name))].sort(),
+    categories: [...new Set(ctx.categories.filter((c) => c.parentId === null).map((c) => c.name)), "Uncategorized"].sort(),
+    ranges: RANGES,
+  };
+}
+
+const names = (v: unknown, what: string): string[] | undefined => {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || v.length > 500 || !v.every((x) => typeof x === "string" && x.length <= 100)) throw new Error(`The chosen ${what} aren’t valid.`);
+  return v.length ? v : undefined;
+};
+
+/**
+ * A dashboard, or one of its charts (`tile`), as a package for Simple Viz. Filters chosen there (from another app, so
+ * checked here) replace the dashboard's: accounts and categories when any are ticked, dates when `range` is given
+ * (null: each chart's own). They become each chart's own filters, as the dashboard's do.
+ */
+export function convertNative(doc: { name: string; body: unknown }, tile: string | null, filters: unknown, calcs: CalcDef[], appVersion: string) {
+  const d = parseDashboard(doc.body);
+  if (!d) throw new Error("This dashboard is damaged.");
+  const f = (filters && typeof filters === "object" ? filters : {}) as Record<string, unknown>;
+  const accounts = names(f.accounts, "accounts");
+  const categories = names(f.categories, "categories");
+  if (f.range !== undefined && f.range !== null && !RANGES.some((r) => r.id === f.range)) throw new Error("The chosen dates aren’t valid.");
+  const tiles = tile === null ? d.tiles : d.tiles.filter((t) => t.id === tile && t.chart);
+  if (!tiles.length) throw new Error("That chart isn’t on this dashboard any more.");
+  const picked: Dashboard = {
+    ...d,
+    tiles,
+    accounts: accounts ?? d.accounts,
+    categories: categories ?? d.categories,
+    range: f.range === undefined ? d.range : f.range === null ? null : { preset: f.range as Range["preset"] },
+  };
+  const name = tile === null ? doc.name : tiles[0].chart!.title || doc.name;
+  const { pkg, report } = nativeToPackage(name, picked, calcs, appVersion);
+  return { body: JSON.stringify(pkg), report };
 }

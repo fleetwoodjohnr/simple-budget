@@ -501,7 +501,7 @@ try:
     s.click("//*[@role='menuitem' and contains(.,'Open in Simple Viz')]")
     s.wait("//*[@role='dialog']//ul[@aria-label='Not carried over']//li[contains(.,'comparison')]")
     s.shot("05e-open-in-viz")
-    s.click("//*[@role='dialog']//button[.='Make the copy and open it']")
+    s.click("//*[@role='dialog']//button[.='Make a copy and open it']")
     s.wait("//*[contains(text(),'Opening it in Simple Viz')]")
     args_file = os.path.join(os.path.dirname(shots), "apps", "simple-viz.args")
     for _ in range(40):
@@ -510,6 +510,18 @@ try:
         time.sleep(0.25)
     args = open(args_file).read().split("\n")
     assert len(args) == 2 and re.fullmatch(r"--budget-dashboard=[0-9a-f-]{36}", args[0]) and args[1] == "", args
+    # Or added to the project open in Simple Viz: launched with the dashboard's own id, nothing copied here.
+    os.remove(args_file)
+    s.click("//nav//button[contains(.,'Overview')]")
+    s.click("//button[@aria-label='More']")
+    s.click("//*[@role='menuitem' and contains(.,'Open in Simple Viz')]")
+    s.click("//*[@role='dialog']//button[.='Add to the open project']")
+    s.wait("//*[contains(text(),'Adding it to the project open in Simple Viz')]")
+    for _ in range(40):
+        if os.path.exists(args_file):
+            break
+        time.sleep(0.25)
+    assert open(args_file).read() == "--budget-add=overview\n", open(args_file).read()
     s.click("//nav//button[contains(.,'Dashboards')]")
     copy = s.js("return [...document.querySelectorAll('select[aria-label=Dashboard] optgroup option')].find(o => o.text === 'Overview')?.value")
     assert copy and copy.startswith("viz:"), copy

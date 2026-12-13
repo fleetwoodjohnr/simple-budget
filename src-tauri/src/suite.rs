@@ -402,6 +402,19 @@ async fn handle(
             (Ok(json!({})), Some(detail))
         }
         "dashboards.list" => (with_conn(app, |c| vizdash::list(c)).map(|l| json!(l)), None),
+        // Simple Budget's own dashboards: the window lists them, and converts one (or one of its charts, with the
+        // filters the app chose) to a package the way "Open in Simple Viz" does.
+        "dashboards.native" => (relay(app, "native", json!({})).await, None),
+        "dashboards.convert" => {
+            let id = link::arg_str(&req.args, "dashboard", 64).map_err(bad)?.to_string();
+            let tile = match req.args.get("tile") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(link::arg_str(&req.args, "tile", 64).map_err(bad)?.to_string()),
+            };
+            let filters = req.args.get("filters").filter(|v| v.is_object()).cloned().unwrap_or(Value::Null);
+            let detail = tile.as_ref().map_or_else(|| id.clone(), |t| format!("{id}, chart {t}"));
+            (relay(app, "convert", json!({ "dashboard": id, "tile": tile, "filters": filters })).await, Some(detail))
+        }
         "dashboards.get" | "dashboards.history" | "dashboards.delete" => {
             let id = link::arg_str(&req.args, "dashboard", 64).map_err(bad)?.to_string();
             let r = match req.op {

@@ -59,6 +59,9 @@ pub const OPS: &[(&str, Scope)] = &[
     ("dashboards.delete", Scope::Dashboards),
     ("dashboards.history", Scope::Dashboards),
     ("dashboards.restore", Scope::Dashboards),
+    // Simple Budget's own dashboards (made in its chart builder), listed and converted to packages by the window.
+    ("dashboards.native", Scope::Dashboards),
+    ("dashboards.convert", Scope::Dashboards),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -310,6 +313,10 @@ mod tests {
         assert_eq!(n, f.len() - 4);
         let r = decode(&f[4..]).unwrap();
         assert_eq!((r.id, r.op, r.scope), (1, "describe", Scope::Read));
+        for op in ["dashboards.native", "dashboards.convert"] {
+            let r = decode(format!(r#"{{"id":5,"op":"{op}"}}"#).as_bytes()).unwrap();
+            assert_eq!((r.op, r.scope), (op, Scope::Dashboards));
+        }
         assert!(frame_len(0u32.to_be_bytes()).is_err());
         assert!(frame_len(((MAX_FRAME + 1) as u32).to_be_bytes()).is_err());
         for body in [

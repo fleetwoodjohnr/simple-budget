@@ -208,6 +208,11 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
       toast(errorMessage(e), 'error')
     }
   }
+  const addToViz = () =>
+    api.vizAdd(doc.id).then(
+      () => (setToViz(null), toast('Adding it to the project open in Simple Viz…')),
+      (e) => toast(errorMessage(e), 'error'),
+    )
   const exportData = (t: Tile, format: 'csv' | 'xlsx' | 'json') => data && saveTileData(t, data, d, format)
   const duplicate = async () => {
     const copy = await api.saveDoc<unknown>({ id: '', kind: 'dashboard', name: `${doc.name} copy`.slice(0, 100), body: reid(d) })
@@ -314,13 +319,14 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
           open
           onOpenChange={(o) => !o && setToViz(null)}
           title="Open in Simple Viz"
-          description="Makes a Simple Viz copy of this dashboard, listed under Dashboards → From Simple Viz, and opens it in Simple Viz to change. This dashboard stays as it is."
-          width={520}
+          description="Make a Simple Viz copy of this dashboard (listed under Dashboards → From Simple Viz) and open it as a new project, or add it as a page to the project open in Simple Viz. This dashboard stays as it is."
+          width={560}
           footer={
             <>
               <Btn onClick={() => setToViz(null)}>Cancel</Btn>
+              <Btn onClick={() => void addToViz()}>Add to the open project</Btn>
               <Btn variant="primary" onClick={() => void makeViz()}>
-                Make the copy and open it
+                Make a copy and open it
               </Btn>
             </>
           }

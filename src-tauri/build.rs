@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "viz_state",
     "viz_home",
     "viz_edit",
+    "viz_add",
     "open_link",
     "viz_opened",
     "delete_doc",

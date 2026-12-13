@@ -3,7 +3,7 @@ import { compileCalc } from "simple-viz-to-budget-core/calc/compile";
 import { parsePackage } from "simple-viz-to-budget-core/package/index";
 import { BUILTIN_CALCS, TEMPLATES, type Dashboard } from "../lib/dashboard";
 import { DATASET_COLUMNS } from "../lib/suite";
-import { nativeToPackage } from "./convert";
+import { convertNative, nativeList, nativeToPackage } from "./convert";
 
 describe("Open in Simple Viz", () => {
   it("converts every template: each chart carried over or reported, formulas Simple Viz compiles", () => {
@@ -68,5 +68,37 @@ describe("Open in Simple Viz", () => {
     // Net worth now: its sum on the latest date.
     expect(pkg.charts[1].enc.y).toEqual([{ field: "net", agg: "sum", format: "$#,##0.00" }]);
     expect(pkg.charts[1].filters).toEqual([{ id: "latest", field: "date", op: "top", top: { n: 1, by: { field: "date", agg: "max" } } }]);
+  });
+
+  it("adds one chart with filters chosen in Simple Viz, and refuses bad ones", () => {
+    const d = TEMPLATES[0].make();
+    const tile = d.tiles.find((t) => t.chart?.query.source === "transactions")!;
+    const doc = { name: "Overview", body: { ...d, accounts: ["Savings"] } };
+    const one = (filters: unknown) => JSON.parse(convertNative(doc, tile.id, filters, BUILTIN_CALCS, "0.4.0").body);
+    const pkg = one({ accounts: ["Checking"], range: "last_3" });
+    expect(parsePackage(JSON.stringify(pkg)).problems).toEqual([]);
+    expect(pkg.charts).toHaveLength(1);
+    expect(pkg.name).toBe(tile.chart!.title);
+    const f = pkg.charts[0].filters;
+    expect(f.find((x: { id: string }) => x.id === "accounts").values).toEqual(["Checking"]);
+    expect(f.find((x: { id: string }) => x.id === "range").relative).toEqual({ n: 3, unit: "month", includeCurrent: true });
+    // Nothing chosen: the dashboard's own; null dates: the chart's own.
+    expect(one({}).charts[0].filters.find((x: { id: string }) => x.id === "accounts").values).toEqual(["Savings"]);
+    expect(one({ range: null }).charts[0].filters.some((x: { id: string }) => x.id === "range")).toBe(tile.chart!.query.range.preset !== "all");
+    for (const bad of [{ accounts: "Checking" }, { accounts: [1] }, { categories: ["x".repeat(101)] }, { range: "next_30" }, { range: "drop table" }]) expect(() => one(bad), JSON.stringify(bad)).toThrow();
+    expect(() => convertNative(doc, "nope", null, BUILTIN_CALCS, "0.4.0")).toThrow("isn’t on this dashboard");
+    // The whole dashboard: every tile.
+    expect(JSON.parse(convertNative(doc, null, null, BUILTIN_CALCS, "0.4.0").body).dashboards[0].items.length).toBeGreaterThan(1);
+  });
+
+  it("lists dashboards with their charts, and the filter choices", () => {
+    const l = nativeList([{ id: "overview", name: "Overview", body: TEMPLATES[0].make() }, { id: "bad", name: "Bad", body: { nope: 1 } }], {
+      accounts: [{ name: "Checking" }, { name: "Checking" }, { name: "Amex" }] as never,
+      categories: [{ name: "Food", parentId: null }, { name: "Groceries", parentId: 1 }] as never,
+    });
+    expect(l.dashboards.map((x) => x.id)).toEqual(["overview"]);
+    expect(l.dashboards[0].charts.length).toBe(TEMPLATES[0].make().tiles.filter((t) => t.chart).length);
+    expect([l.accounts, l.categories]).toEqual([["Amex", "Checking"], ["Food", "Uncategorized"]]);
+    expect(l.ranges.map((r) => r.id)).not.toContain("next_30");
   });
 });

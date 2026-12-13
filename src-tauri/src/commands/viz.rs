@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use simple_budget_core::vizdash;
+use simple_budget_core::{views, vizdash};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -18,6 +18,23 @@ pub async fn viz_edit(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.with(|s| Ok(vizdash::get(&s.conn, &id)?))?;
     let arg = format!("--budget-dashboard={id}");
     crate::apps::launch(&crate::apps::VIZ, &[arg.as_ref()]).map_err(CmdError::invalid)
+}
+
+/// Adds one of Simple Budget's own dashboards to the project open in Simple Viz (starting Simple Viz if it isn't
+/// running): Simple Viz fetches it with `dashboards.convert`. The id must name a dashboard here.
+#[tauri::command]
+pub async fn viz_add(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let found = state.with(|s| Ok(views::docs(&s.conn, "dashboard")?.iter().any(|d| d.id == id)))?;
+    let arg = add_arg(&id).filter(|_| found).ok_or_else(|| CmdError::invalid("That dashboard isn’t here any more."))?;
+    crate::apps::launch(&crate::apps::VIZ, &[arg.as_ref()]).map_err(CmdError::invalid)
+}
+
+/// `--budget-add=<id>`, one token, for an id Simple Viz accepts (letters, digits and dashes, as a UUID or `overview`).
+fn add_arg(id: &str) -> Option<String> {
+    let ok = (8..=64).contains(&id.len())
+        && id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    ok.then(|| format!("--budget-add={id}"))
 }
 
 /// A `.simpleviz` file the system opened Simple Budget with (double-click, Open With), waiting for the window to
@@ -86,7 +103,16 @@ pub async fn open_link(app: tauri::AppHandle, url: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{safe_link, simpleviz_arg};
+    use super::{add_arg, safe_link, simpleviz_arg};
+
+    #[test]
+    fn adds_by_an_id_simple_viz_accepts() {
+        assert_eq!(add_arg("overview").as_deref(), Some("--budget-add=overview"));
+        assert_eq!(add_arg("0b7c7a3e-5d1f-4b8e-9c55-2f1f2b3c4d5e").as_deref(), Some("--budget-add=0b7c7a3e-5d1f-4b8e-9c55-2f1f2b3c4d5e"));
+        for bad in ["short", "-overview", "a b c d e f", "x".repeat(65).as_str(), "../../etc/x", "abc=defgh"] {
+            assert_eq!(add_arg(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn finds_the_opened_file_in_a_command_line() {

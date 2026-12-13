@@ -42,6 +42,7 @@
     "allow-viz-state",
     "allow-viz-home",
     "allow-viz-edit",
+    "allow-viz-add",
     "allow-open-link",
     "allow-viz-opened",
     "allow-delete-doc",
