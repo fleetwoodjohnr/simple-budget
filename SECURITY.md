@@ -112,7 +112,8 @@ on-demand refresh); the code blocks them. Each new connection on Plaid's Trial p
 * **Live stock prices** come from Finnhub only if you add your own key. The backend reads the tickers
   from your holdings (the window can't choose what's sent), sends only symbols that match a strict
   pattern, over HTTPS to one fixed host, with no redirects, a 10-second timeout and a 16 KB reply
-  limit.
+  limit. One price per symbol per trading day is kept in the encrypted database (and so in backups)
+  for the price history.
 * **Exports** prefix text that starts with `=`, `+`, `-`, `@`, tab or carriage return with `'`, so
   spreadsheets don't run it as a formula. They never include keys, secrets or tokens.
 * **SQL** is parameterized; the few dynamic parts come from fixed lists in the code.

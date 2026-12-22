@@ -2,8 +2,8 @@
 //! key is saved. Only ticker symbols leave the computer, and only symbols read here from the
 //! holdings table: the window can't make the app send anything else.
 //!
-//! Prices are for display next to the brokerage's own figures (never stored, never replacing them),
-//! so plain floats are fine here, unlike account money.
+//! Prices are for display next to the brokerage's own figures (never replacing them), so plain floats
+//! are fine here, unlike account money. The one stored thing is a price per ticker per trading day.
 // ponytail: one provider; add a trait when a second is needed.
 
 use std::time::{Duration, Instant};
@@ -45,6 +45,8 @@ pub struct Quotes {
     pub skipped: usize,
     /// RFC 3339.
     pub fetched_at: String,
+    /// Ticker → (date, price) recorded over the last year, oldest first.
+    pub history: std::collections::BTreeMap<String, Vec<(String, f64)>>,
 }
 
 /// The last answer, kept in the session (so it's gone on lock).
@@ -55,8 +57,10 @@ pub struct Cached {
 
 #[derive(Debug, thiserror::Error)]
 pub enum QuoteError {
-    #[error("Finnhub didn’t accept the key. Check it on finnhub.io → Dashboard.")]
+    #[error("Finnhub didn’t accept the key (HTTP 401). Copy the API Key from finnhub.io → Dashboard, not the Secret.")]
     BadKey,
+    #[error("Finnhub refused the request (HTTP 403). Your Finnhub plan may not include it.")]
+    Forbidden,
     #[error("Finnhub is limiting requests for now. Prices update again in a few minutes.")]
     RateLimited,
     #[error("Couldn’t reach Finnhub. Check your internet connection. ({0})")]
@@ -69,6 +73,7 @@ impl QuoteError {
     pub fn code(&self) -> &'static str {
         match self {
             QuoteError::BadKey => "bad_key",
+            QuoteError::Forbidden => "forbidden",
             QuoteError::RateLimited => "rate_limited",
             QuoteError::Network(_) => "network",
             QuoteError::Bad(_) => "bad_response",
@@ -106,6 +111,26 @@ pub fn tickers(conn: &Connection) -> Result<(Vec<String>, usize)> {
 
 pub fn key(conn: &Connection) -> Result<Option<SecretString>> {
     db::get_secret(conn, KEY)
+}
+
+/// Saves each quote under its trade date (the latest fetch of a day wins), then fills `q.history`.
+/// A quote with no trade time isn't recorded: its day is unknown.
+pub fn record(conn: &Connection, q: &mut Quotes) -> Result<()> {
+    let mut save = conn.prepare(
+        "INSERT INTO price(ticker, date, price) VALUES (?1, date(?2, 'unixepoch'), ?3)
+         ON CONFLICT(ticker, date) DO UPDATE SET price = excluded.price",
+    )?;
+    let mut past = conn.prepare("SELECT date, price FROM price WHERE ticker = ?1 AND date >= date('now', '-1 year') ORDER BY date")?;
+    for (ticker, quote) in &q.quotes {
+        if let Some(time) = quote.time {
+            save.execute(rusqlite::params![ticker, time, quote.price])?;
+        }
+        let days = past.query_map([ticker], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        if !days.is_empty() {
+            q.history.insert(ticker.clone(), days);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -156,7 +181,8 @@ impl Finnhub {
             .map_err(|e| QuoteError::Network(e.without_url().to_string()))?;
         match r.status().as_u16() {
             200 => {}
-            401 | 403 => return Err(QuoteError::BadKey),
+            401 => return Err(QuoteError::BadKey),
+            403 => return Err(QuoteError::Forbidden),
             429 => return Err(QuoteError::RateLimited),
             s => return Err(QuoteError::Bad(format!("HTTP {s}"))),
         }
@@ -178,13 +204,18 @@ impl Finnhub {
         }))
     }
 
-    /// Quotes for these symbols, a few at a time. A bad key or a rate limit stops the whole refresh.
+    /// Quotes for these symbols, a few at a time. A bad key or a rate limit stops the whole refresh; a
+    /// symbol the user's plan doesn't cover (403) is only left out.
     pub async fn quotes(&self, tickers: &[String]) -> std::result::Result<Quotes, QuoteError> {
         let mut out = Quotes { fetched_at: crate::now_iso(), ..Default::default() };
         for chunk in tickers.chunks(AT_ONCE) {
             for (t, q) in chunk.iter().zip(join_all(chunk.iter().map(|t| self.quote(t))).await) {
-                if let Some(q) = q? {
-                    out.quotes.insert(t.clone(), q);
+                match q {
+                    Ok(Some(q)) => {
+                        out.quotes.insert(t.clone(), q);
+                    }
+                    Ok(None) | Err(QuoteError::Forbidden) => {}
+                    Err(e) => return Err(e),
                 }
             }
         }
@@ -240,5 +271,32 @@ mod tests {
         let (base, _s) = crate::stub_server(&[("/quote", 401, "{}")]);
         let f = Finnhub::with_base(&base, SecretString::from("k")).unwrap();
         assert!(matches!(f.quote("AAPL").await, Err(QuoteError::BadKey)));
+    }
+
+    #[tokio::test]
+    async fn a_symbol_outside_the_plan_is_left_out() {
+        let (base, _s) = crate::stub_server(&[("/quote", 403, "{}"), ("/quote", 403, "{}")]);
+        let f = Finnhub::with_base(&base, SecretString::from("k")).unwrap();
+        assert!(f.quotes(&["SWPPX".into()]).await.unwrap().quotes.is_empty());
+        assert!(matches!(f.quote("SWPPX").await, Err(QuoteError::Forbidden)));
+    }
+
+    #[test]
+    fn one_price_is_kept_per_trading_day() {
+        let (_d, conn) = crate::db::test_db();
+        let now = chrono::Utc::now().timestamp();
+        let quotes = |price, time| {
+            let q = Quote { price, change: None, change_pct: None, prev_close: None, time };
+            Quotes { quotes: [("VTI".to_string(), q)].into(), ..Default::default() }
+        };
+        let mut old = quotes(1.0, Some(now - 800 * 86_400));
+        record(&conn, &mut old).unwrap();
+        assert!(old.history.is_empty(), "older than a year");
+        record(&conn, &mut quotes(10.0, Some(now))).unwrap();
+        record(&conn, &mut quotes(99.0, None)).unwrap();
+        let mut q = quotes(11.0, Some(now));
+        record(&conn, &mut q).unwrap();
+        let days = &q.history["VTI"];
+        assert_eq!((days.len(), days[0].1), (1, 11.0));
     }
 }

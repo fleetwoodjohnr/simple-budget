@@ -357,7 +357,7 @@ function LiveQuotes() {
       {adding && (
         <FormDialog
           title="Add a Finnhub API key"
-          description="Sign up free at finnhub.io, then copy the API key from its dashboard. Simple Budget checks it with one price request before saving it."
+          description="Sign up free at finnhub.io, then copy the API Key from its dashboard (not the Secret). Simple Budget checks it with one price request before saving it."
           fields={[{ key: 'key', label: 'API key', type: 'password' }]}
           submitLabel="Check and save"
           onSubmit={async (v) => {

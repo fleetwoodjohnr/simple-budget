@@ -494,6 +494,8 @@ export interface Quotes {
   quotes: Record<string, Quote>
   skipped: number
   fetchedAt: string
+  /** Ticker → [date, price] recorded over the last year, oldest first. */
+  history: Record<string, [string, number][]>
 }
 
 export interface LinkedVisual {

@@ -2,6 +2,20 @@
 
 All notable changes to Simple Budget. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.5.0 (2026-12-22)
+
+* **Where your cash went**: a Sankey chart on Cash Flow and below the Overview, from your income into
+  spending categories and savings, for the period you pick.
+* **Charts around live prices** on Investments: today's move per ticker, holdings sized by live value,
+  your portfolio's value through the day, and a price history per ticker. The history is recorded on
+  your computer on the days you view live prices; earlier days aren't filled in.
+* **A chart for each investment account** showing what it holds (no Finnhub key needed).
+* **Finnhub fix:** one symbol your Finnhub plan doesn't cover no longer reports your key as bad and
+  stops all live prices. It's left out and the others are priced.
+* A rejected key now says why, and to use the **API Key**, not the Secret.
+* This version updates the database, so 0.4.x can't open it afterwards. A copy from before the update
+  is kept in the profile's `backups` folder.
+
 ## 0.4.1 (2026-12-13)
 
 * **Add a dashboard to the project open in Simple Viz.** Dashboards → More → **Open in Simple Viz…**

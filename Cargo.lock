@@ -4337,7 +4337,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "simple-budget"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "libc",
  "rustix",
@@ -4358,7 +4358,7 @@ dependencies = [
 
 [[package]]
 name = "simple-budget-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "apple-native-keyring-store",
  "argon2",
@@ -4393,7 +4393,7 @@ dependencies = [
 
 [[package]]
 name = "simple-budget-presence"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "block2",
  "objc2",

@@ -27,7 +27,7 @@ function savedOrConflict(r: VizSaved): boolean {
   return false;
 }
 
-export default function VizDashboard({ summary, picker, banner, onChanged }: { summary: VizSummary; picker?: ReactNode; banner?: ReactNode; onChanged: (select?: string | null) => void }) {
+export default function VizDashboard({ summary, picker, banner, footer, onChanged }: { summary: VizSummary; picker?: ReactNode; banner?: ReactNode; footer?: ReactNode; onChanged: (select?: string | null) => void }) {
   const data = useApp((s) => s.data);
   const dark = useApp((s) => s.dark);
   const [pkg, setPkg] = useState<DashboardPackage | null>(null);
@@ -201,6 +201,7 @@ export default function VizDashboard({ summary, picker, banner, onChanged }: { s
       ) : (
         <div className="h-[calc(100vh-190px)] min-h-[420px] animate-pulse rounded-xl border border-border bg-panel" />
       )}
+      {footer}
       <Modal
         open={!!link}
         onOpenChange={(o) => !o && setLink(null)}

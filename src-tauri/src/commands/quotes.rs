@@ -34,7 +34,7 @@ pub async fn quotes_status(state: State<'_, AppState>) -> CmdResult<QuotesStatus
 pub async fn quotes_save_key(state: State<'_, AppState>, key: String) -> CmdResult<()> {
     let key = key.trim().to_string();
     if !(10..=64).contains(&key.len()) || !key.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(CmdError::invalid("That doesn’t look like a Finnhub API key (about 20 letters and digits)."));
+        return Err(CmdError::invalid("That doesn’t look like a Finnhub API key (letters and digits only)."));
     }
     let key = SecretString::from(key);
     let profile = state.with(|s| Ok(s.profile))?;
@@ -81,6 +81,7 @@ pub async fn get_quotes(state: State<'_, AppState>) -> CmdResult<Option<Quotes>>
     q.skipped = skipped;
     state.with(|s| {
         if s.profile == profile {
+            quotes::record(&s.conn, &mut q)?;
             s.quotes = Some(Cached { at: Instant::now(), quotes: q.clone() });
         }
         Ok(())

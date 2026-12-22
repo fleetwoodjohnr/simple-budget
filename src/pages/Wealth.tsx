@@ -6,12 +6,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, TrendingUp } from 'lucide-react'
 import { EChart } from '../app/chart'
 import { go, useApp } from '../app/store'
-import { esc, theme } from '../lib/charts'
+import { theme } from '../lib/charts'
+import { accountSlices, addPoint, donutOption, historyOption, mapOption, movesOption, todayOption } from '../lib/livecharts'
 import { addDays, addMonths, dateLabel, isLiability, monthEnd, monthStart, netWorth, netWorthSeries, today as todayFn } from '../lib/finance'
 import { formatMoney } from '../lib/money'
 import type { Account, Holding, InvTxn, Quotes } from '../lib/types'
 import { api, isCmdError } from '../lib/ipc'
-import { Btn, Segmented, cx } from '../ui'
+import { Btn, Segmented, cx, inputCls } from '../ui'
 import { Card, Empty, Kpi, Page } from '../ui/page'
 import { AddAccount, EditBalance, balanceNote } from './Accounts'
 import { lineOpt } from './Debt'
@@ -205,6 +206,9 @@ function useQuotes(symbols: number) {
   return state
 }
 
+/** The day's portfolio line, kept while the app runs (per profile and day, so it survives leaving the page). */
+const todayLines = new Map<string, [number, number][]>()
+
 /** A holding's value at the live price, in cents; null without a quote. */
 const liveValue = (h: Holding, q: Quotes | null) => {
   const p = h.ticker ? q?.quotes[h.ticker.trim().toUpperCase()] : undefined
@@ -231,6 +235,34 @@ export function Investments() {
   const dayChange = priced.reduce((s, h) => s + Math.round(Number(h.quantity) * (live.q!.quotes[h.ticker!.trim().toUpperCase()].change ?? 0) * 100), 0)
   const liveAt = live.q ? new Date(live.q.fetchedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : null
 
+  const profile = useApp((s) => s.profile)
+  const dayKey = `${profile}:${today}`
+  const fetched = live.q ? Date.parse(live.q.fetchedAt) : 0
+  const line = priced.length ? addPoint(todayLines.get(dayKey) ?? [], fetched, liveTotal) : (todayLines.get(dayKey) ?? [])
+  todayLines.set(dayKey, line)
+
+  // One entry per ticker, over every account that holds it.
+  const positions = tickers.flatMap((ticker) => {
+    const q = live.q?.quotes[ticker]
+    if (!q) return []
+    const value = data.holdings.filter((h) => h.ticker?.trim().toUpperCase() === ticker).reduce((s, h) => s + (liveValue(h, live.q) ?? 0), 0)
+    return [{ ticker, name: ticker, value, pct: q.changePct ?? 0, moved: q.changePct !== null }]
+  })
+  const recorded = tickers.filter((t) => live.q?.history[t]?.length)
+  const [picked, setPicked] = useState('')
+  const shown = recorded.includes(picked) ? picked : (recorded[0] ?? '')
+  const liveOpts = useMemo(() => {
+    const t = theme()
+    return { moves: movesOption(positions.filter((p) => p.moved), t), map: mapOption(positions, t), today: todayOption(line, t), past: historyOption(live.q?.history[shown] ?? [], t) }
+  }, [live.q, data.version, dark, shown])
+  const perAccount = useMemo(() => {
+    const t = theme()
+    return accounts.flatMap((a) => {
+      const slices = accountSlices(a.balanceCurrent ?? 0, data.holdings.filter((h) => h.accountId === a.id))
+      return data.holdings.some((h) => h.accountId === a.id && h.value) ? [{ id: a.id, name: a.name, opt: donutOption(slices, t) }] : []
+    })
+  }, [data.version, dark])
+
   const history = useMemo(() => {
     const h = investmentHistory(data.balances, accounts, data.invTxns, monthEnds(today, 24))
     return lineOpt([{ name: 'Value', data: h.map((p) => [p.date, p.value]) }, { name: 'What you put in (net)', data: h.map((p) => [p.date, p.putIn]), dashed: true }], '')
@@ -245,15 +277,7 @@ export function Investments() {
       const held = data.holdings.filter((h) => h.accountId === a.id).reduce((s, h) => s + (h.value ?? 0), 0)
       if ((a.balanceCurrent ?? 0) - held > 100) by.set('Cash', (by.get('Cash') ?? 0) + (a.balanceCurrent ?? 0) - held)
     }
-    return {
-      backgroundColor: 'transparent',
-      textStyle: { fontFamily: t.font, color: t.text2 },
-      animation: t.motion,
-      color: t.palette,
-      tooltip: { trigger: 'item', confine: true, backgroundColor: t.dark ? '#2a2a30' : '#fff', borderColor: t.axis, textStyle: { color: t.text, fontSize: 12 }, formatter: (p: { name: string; value: number; percent: number }) => `${esc(p.name)}: <b>${esc(formatMoney(p.value))}</b> (${p.percent}%)` },
-      legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: t.text2 } },
-      series: [{ type: 'pie', radius: ['50%', '78%'], center: ['35%', '50%'], label: { show: false }, data: [...by].sort((a, b) => b[1] - a[1]).map(([name, value]) => ({ name, value })) }],
-    }
+    return donutOption([...by], t)
   }, [data.version, dark])
 
   if (!accounts.length)
@@ -311,6 +335,43 @@ export function Investments() {
         />
         <Kpi label="Unrealized gain" value={withBasis.length ? formatMoney(gain, { sign: 'always' }) : 'Not available'} detail={withBasis.length ? `On ${withBasis.length} of ${data.holdings.length} holdings with a cost basis` : 'Your brokerage didn’t report cost basis'} />
       </div>
+      {positions.length > 0 && (
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <Card title="Today’s move">
+            <div className="h-[240px]">
+              <EChart opt={liveOpts.moves} />
+            </div>
+          </Card>
+          <Card title="Holdings by live value">
+            <div className="h-[240px]">
+              <EChart opt={liveOpts.map} />
+            </div>
+          </Card>
+          <Card title="Value today">
+            <div className="h-[240px]">
+              <EChart opt={liveOpts.today} />
+            </div>
+            <p className="mt-1 text-[11.5px] text-text-3">One point for each price refresh since you opened the app today.</p>
+          </Card>
+          <Card
+            title="Price history"
+            actions={
+              recorded.length > 0 && (
+                <div className="w-[120px]">
+                  <select aria-label="Ticker" className={inputCls} value={shown} onChange={(e) => setPicked(e.target.value)}>
+                    {recorded.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+              )
+            }
+          >
+            <div className="h-[240px]">{shown ? <EChart opt={liveOpts.past} /> : <p className="text-[12.5px] text-text-2">Nothing recorded yet.</p>}</div>
+            <p className="mt-1 text-[11.5px] text-text-3">Recorded on this computer on the days you view live prices here. Earlier days aren’t filled in.</p>
+          </Card>
+        </div>
+      )}
       <div className="mt-3 grid gap-3 xl:grid-cols-[1fr_420px]">
         <Card title="Value and what you put in">
           <div className="h-[260px]">
@@ -322,6 +383,17 @@ export function Investments() {
           <div className="h-[260px]">{data.holdings.length ? <EChart opt={allocation} /> : <p className="text-[12.5px] text-text-2">No holdings reported.</p>}</div>
         </Card>
       </div>
+      {perAccount.length > 0 && (
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          {perAccount.map((a) => (
+            <Card key={a.id} title={`What’s in ${a.name}`}>
+              <div className="h-[220px]">
+                <EChart opt={a.opt} />
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
       <Card title="Accounts" pad={false} className="mt-3">
         <table className="w-full text-[12.5px]">
           <tbody>

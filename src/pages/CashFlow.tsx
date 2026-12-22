@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { CashSankey } from '../app/cashsankey'
 import { EChart } from '../app/chart'
 import { AccountSelect } from '../app/pickers'
 import { saved, set, toast, useApp, type Data } from '../app/store'
@@ -146,6 +147,8 @@ export function CashFlow() {
           <ForecastChart base={base} alt={alt} altName={altName} />
         </div>
       </Card>
+
+      <CashSankey className="mt-3" />
 
       <div className="mt-3 grid gap-3 xl:grid-cols-[1fr_440px]">
         <Card title="By period" pad={false} actions={<Segmented label="Group by" value={view} onChange={setView} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]} />}>

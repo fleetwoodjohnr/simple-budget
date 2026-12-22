@@ -1,12 +1,13 @@
-Add your dashboards and charts to what you're building in Simple Viz. See the
+See where your cash goes, and watch your investments with live charts. See the
 [CHANGELOG](https://github.com/fleetwoodjohnr/simple-budget/blob/main/CHANGELOG.md).
 
-* **Add to the project open in Simple Viz.** Dashboards → More → **Open in Simple Viz…** can now
-  add the dashboard as a new page of the project you have open in Simple Viz, instead of opening a
-  new one.
-* **Simple Viz 0.4.1 can add your dashboards and their charts.** Its **Add from Simple Budget…**
-  lists the dashboards you made here. A chart can be added with its own accounts, categories and
-  dates, and added again with others, to compare two accounts side by side.
+* **Where your cash went**: a Sankey chart on Cash Flow and the Overview.
+* **Charts around live prices** on Investments, and one for what each investment account holds.
+* **Finnhub fix:** a symbol your plan doesn't cover no longer stops all live prices, and a rejected
+  key says to use the API Key, not the Secret.
+
+This version updates the database, so 0.4.x can't open it afterwards (a copy from before the update is
+kept in the profile's `backups` folder).
 
 **Which file?** Windows: `…_x64-setup.exe` (or `…_arm64-setup.exe`). macOS: `…_universal.dmg`.
 Linux: the `.AppImage`, or the `.deb`, `.rpm` or Arch `.pkg.tar.zst` for your system. To install a

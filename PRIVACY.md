@@ -25,6 +25,9 @@ Budget, by an engine that can't reach files or the network and that ends when Si
 `.simpleviz` file (Save as a .simpleviz file) holds a dashboard's design only: no transactions, balances
 or other rows, and no keys or tokens.
 
+With a Finnhub key, one price per symbol per trading day is kept in your encrypted database for the
+price history on Investments. Removing the key stops new prices; those already recorded stay.
+
 That's all. The fonts are bundled and nothing loads from the web inside the app window. The demo
 profile never connects to Plaid.
 

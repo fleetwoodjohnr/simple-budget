@@ -17,6 +17,7 @@ import { monthLabel, today } from '../lib/finance'
 import { api, errorMessage } from '../lib/ipc'
 import { COMPARES, type CalcDef, PRESETS, type Range } from '../lib/query'
 import { fileName, paint, pdfBytes, pngBytes, toTable } from '../lib/snapshot'
+import { CashSankey } from '../app/cashsankey'
 import { SOURCES, source } from '../lib/sources'
 import type { Doc, VizSummary } from '../lib/types'
 import { Btn, Field, IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Modal, cx, inputCls } from '../ui'
@@ -64,10 +65,10 @@ export function Overview() {
   if (home)
     return (
       <Suspense fallback={<Page title={home.name}>{banner}</Page>}>
-        <VizDashboard key={home.id} summary={home} banner={banner} onChanged={() => void api.vizList().then((l) => setHome(l.find((v) => v.home) ?? null))} />
+        <VizDashboard key={home.id} summary={home} banner={banner} footer={<CashSankey className="mt-3" />} onChanged={() => void api.vizList().then((l) => setHome(l.find((v) => v.home) ?? null))} />
       </Suspense>
     )
-  return doc ? <Board key={doc.id} doc={doc} banner={banner} subtitle={monthLabel(today(), true)} onChange={setDoc} onReset={async () => (await api.deleteDoc(OVERVIEW), setDoc(await loadOverview()))} /> : <Page title="Overview">{banner}</Page>
+  return doc ? <Board key={doc.id} doc={doc} banner={banner} footer={<CashSankey className="mt-3" />} subtitle={monthLabel(today(), true)} onChange={setDoc} onReset={async () => (await api.deleteDoc(OVERVIEW), setDoc(await loadOverview()))} /> : <Page title="Overview">{banner}</Page>
 }
 
 /** Remembers which dashboard was open while the app runs. */
@@ -147,7 +148,7 @@ export function Dashboards() {
   )
 }
 
-function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, onReset }: { doc: DashDoc; picker?: React.ReactNode; banner?: React.ReactNode; subtitle?: string; onChange: (d: DashDoc) => void; onListChange?: (select?: string) => Promise<void>; onNew?: () => void; onReset?: () => Promise<void> }) {
+function Board({ doc, picker, banner, footer, subtitle, onChange, onListChange, onNew, onReset }: { doc: DashDoc; picker?: React.ReactNode; banner?: React.ReactNode; footer?: React.ReactNode; subtitle?: string; onChange: (d: DashDoc) => void; onListChange?: (select?: string) => Promise<void>; onNew?: () => void; onReset?: () => Promise<void> }) {
   const data = useChartData()
   const [d, setD] = useState<Dashboard>(() => parseDashboard(doc.body)!)
   const [edit, setEdit] = useState(false)
@@ -294,6 +295,7 @@ function Board({ doc, picker, banner, subtitle, onChange, onListChange, onNew, o
           <DashGrid d={d} data={data} edit={edit} onChange={save} onEdit={(t) => (t.chart ? setChart({ tile: t, spec: t.chart }) : setNote({ tile: t, text: t.text ?? '' }))} onExport={exportData} publish={{ on: published, stop: (t) => void stopPublishing(t) }} />
         </div>
       )}
+      {!edit && footer}
       {chart && data && (
         <ChartBuilder
           initial={chart.spec}
